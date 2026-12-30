@@ -1,0 +1,53 @@
+{
+  "schema_version": "baseline-slow-loop-expansion-v1",
+  "method": "slow_loop_expansion",
+  "alpha": 0.8,
+  "evaluation_split": "fixed_development_probe",
+  "training": {
+    "gpus": 1,
+    "per_device_batch_size": 4,
+    "gradient_accumulation_steps": 8,
+    "global_batch_size": 32,
+    "optimizer_steps": 1000,
+    "optimizer": "AdamW",
+    "peak_lr": 2.5e-05,
+    "warmup_steps": 1000,
+    "decay_steps": 30000,
+    "decay_lr": 2.5e-06,
+    "beta1": 0.9,
+    "beta2": 0.95,
+    "eps": 1e-08,
+    "weight_decay": 1e-10,
+    "grad_clip": 1.0,
+    "gradient_checkpointing": true,
+    "auto_scale_schedule": false,
+    "save_final_params_only": false,
+    "checkpoint_interval": 250
+  },
+  "replay_revision": "86958911c0f959db2bbbdb107eb3e17c5f9c798e",
+  "demonstrations": "./workspace/baseline_runs/prepared_sources/all_tasks.json",
+  "replay_sources": {
+    "HuggingFaceVLA/libero": "./workspace/replay/libero"
+  },
+  "v44_reference": "./workspace/baseline_runs/v44",
+  "runtime": {
+    "method": "slow_loop_expansion",
+    "experiment_id": "env_position20_20260910",
+    "seed": 20260825,
+    "execution_horizon": 10,
+    "inference_steps": 10,
+    "max_episode_steps": 720,
+    "num_steps_wait": 5,
+    "observation_width": 128,
+    "observation_height": 128,
+    "demonstration_contract": "libero-pi05-eef-two-fingers-flip-hw-v1",
+    "checkpoint": "./workspace/models/pi05_libero_finetuned_v044",
+    "tokenizer": "./workspace/models/paligemma-tokenizer",
+    "protocol": "baseline/configs/development_protocol.json",
+    "task_selection": "baseline/configs/task_selection.json",
+    "output_root": "./workspace/baseline_runs/slow_loop_expansion",
+    "device": "cuda:0",
+    "render_gpu_device_id": 0,
+    "protected_gpu_indices": []
+  }
+}

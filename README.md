@@ -30,7 +30,7 @@ Each method was evaluated on the same 40 episodes across 20 tasks, with two init
 
 The fixed slow loop updated the policy on every task without learned routing. **The archive has no paired episode records for full CoPAVE.** These are development results only.
 
-[Evaluation protocol](results/README.md) · [Per-task counts](results/per_task.csv) · [20-stage retention matrix](results/slow_loop_matrix.csv)
+[Baseline code and configurations](baseline/README.md) · [Evaluation protocol](results/README.md) · [Per-task counts](results/per_task.csv) · [20-stage retention matrix](results/slow_loop_matrix.csv)
 
 ## Reading the code
 
@@ -44,9 +44,11 @@ The fixed slow loop updated the policy on every task without learned routing. **
 
 ## Working with the archive
 
+The [development protocol](baseline/configs/development_protocol.json) and [task selection](baseline/configs/task_selection.json) retain the original 40 paired development contexts. The included VLS evaluator holds the first stage fixed. The historical VLS row used external stage recognition.
+
 The [runtime notes](docs/runtime.md) describe the steering parameters, external dependencies and data needed to run the experiments. This snapshot includes the implementation, selected offline tests and aggregated results. It excludes checkpoints, demonstrations, private planner settings and original run logs.
 
-The [test dependencies](requirements-test.txt) cover CPU checks only. From the repository root, run `python -m pytest -q tests` in a test environment. The tests do not launch a simulator, call model services or train a policy.
+The [test dependencies](requirements-test.txt) cover CPU checks only. From the repository root, run `python -m pytest -q tests` in a test environment. The tests run offline on CPU without launching a simulator or loading the v44 checkpoint.
 
 ## Credits
 

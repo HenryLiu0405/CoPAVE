@@ -1,13 +1,17 @@
-"""Synthetic continuation evidence, excluding annotation and training workflows."""
+"""Synthetic continuation, annotation and decision-time feature checks."""
+from dataclasses import replace
+from pathlib import Path
 import hashlib
 
 import numpy as np
 import pytest
 
+from mode_gate import planner_account
 from mode_gate.incidents import IncidentMemory, VerifierDecisionRecord
 from mode_gate.io_utils import sha256_file
 from mode_gate.verifier import CandidateVerifierInput, load_verifier_input, save_verifier_input
 from mode_gate.verifier_feedback import derive_verifier_feedback, publish_verifier_feedback
+from mode_gate.verifier_training import build_verifier_examples, validate_independent_groups
 
 
 def decision(memory, *, identity="r", proposal="EXPANSION", route="EXECUTE", remaining=2,
@@ -134,3 +138,85 @@ def test_different_episode_success_and_non_head_routes_are_not_rewards(tmp_path)
     result = derive_verifier_feedback(memory)
     assert len(result) == 1 and result[0]["record_id"] == row.record_id
     assert result[0]["status"] == "PENDING"
+
+
+@pytest.fixture
+def reviewed_continuation(tmp_path, monkeypatch):
+    reviewer = {"planner_thread_id": "test-reviewer"}
+    monkeypatch.setattr(planner_account, "load_planner_account_config", lambda: reviewer)
+    memory = IncidentMemory(tmp_path)
+    row = decision(memory)
+    continuation(memory, row, 1, success_at=1)
+    feedback, = derive_verifier_feedback(memory)
+    note = {
+        "record_id": row.record_id,
+        "episode_id": row.provenance["episode_id"],
+        "label_version": row.label_version,
+        "label": feedback["target_label"],
+        "reason": "The same policy succeeded within the original horizon.",
+        "evidence_refs": feedback["evidence_refs"],
+        "use_for_training": True,
+        "source": "observed_verifier_feedback",
+        "weight": 1.5,
+        "feedback_id": feedback["feedback_id"],
+        "decision_reward": feedback["decision_reward"],
+        "planner_provenance": reviewer,
+    }
+    return memory, row, note
+
+
+@pytest.mark.parametrize("change, error", [
+    ({"label": "EXPANSION"}, "mismatch"),
+    ({"decision_reward": 1}, "mismatch"),
+    ({"feedback_id": "unknown"}, "unknown"),
+    ({"feedback_id": None}, "requires validated"),
+    ({"evidence_refs": []}, "must cite"),
+    ({"weight": -1.}, "weight"),
+    ({"weight": 0.}, "weight"),
+    ({"weight": float("nan")}, "weight"),
+    ({"weight": float("inf")}, "weight"),
+])
+def test_annotation_revalidates_observed_feedback(reviewed_continuation, change, error):
+    memory, _, note = reviewed_continuation
+    with pytest.raises(ValueError, match=error):
+        memory.annotate({**note, **change})
+    assert not memory.experiences.latest_annotations()
+
+
+@pytest.fixture
+def selected_annotation(reviewed_continuation):
+    memory, row, note = reviewed_continuation
+    annotated = memory.annotate(note)
+    selection = {"train_annotation_ids": [annotated["annotation_id"]], "independent_annotation_ids": []}
+    return memory, row, selection
+
+
+def test_corrected_target_uses_positive_weight_and_original_inputs(selected_annotation):
+    memory, row, selection = selected_annotation
+    path = Path(row.verifier_feature_path)
+    digest = sha256_file(path)
+    example, = build_verifier_examples(memory, policy_id="p", request=selection)
+    assert example.target_class == 0
+    assert example.weight == 1.5
+    assert example.feature_sha256 == digest == sha256_file(path)
+
+
+@pytest.mark.parametrize("change", [{"remaining_budget": 1}, {"decision_step": 31}])
+def test_reject_rewritten_budget_or_future_input(selected_annotation, change):
+    memory, row, selection = selected_annotation
+    path = Path(row.verifier_feature_path)
+    save_verifier_input(path, replace(load_verifier_input(path), **change),
+                        metadata={"policy_id": "p", "snapshot_id": row.snapshot_id})
+    with pytest.raises(ValueError, match="provenance/time"):
+        build_verifier_examples(memory, policy_id="p", request=selection)
+
+
+@pytest.mark.parametrize("field", ["group_id", "snapshot_hash", "feature_sha256"])
+def test_independent_check_rejects_shared_evidence(selected_annotation, field):
+    memory, _, selection = selected_annotation
+    example, = build_verifier_examples(memory, policy_id="p", request=selection)
+    other = replace(example, record_id="other", annotation_id="other-note", split="test",
+                    group_id="other-group", snapshot_hash="other-snapshot", feature_sha256="other-feature")
+    validate_independent_groups([example, other])
+    with pytest.raises(ValueError, match="leakage"):
+        validate_independent_groups([example, replace(other, **{field: getattr(example, field)})])

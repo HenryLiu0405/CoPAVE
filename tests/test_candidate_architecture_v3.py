@@ -95,3 +95,24 @@ def test_argmax_ignores_calibration(tmp_path):
     assert prediction.route is (ControllerRoute.EXPAND if expand else ControllerRoute.RESTEER)
     assert (prediction.p_expansion > 0.5) != expand
     np.testing.assert_allclose(prediction.logits, logits.numpy(), atol=2e-6, rtol=2e-6)
+
+
+def test_fkd_diagnostics_preserve_particle_indices(tmp_path):
+    from types import SimpleNamespace
+
+    context, sample = evidence()
+    diagnostics = {
+        "ess_history": [40.0], "ancestor_ids": list(range(40)),
+        "ess_ratio": 1.0, "unique_ratio": 1.0, "resample_timesteps": [],
+    }
+    batch = replace(sample.action_batch, metadata={"sampling_diagnostics": diagnostics})
+    projector = SimpleNamespace(project=lambda batch, context: sample.trajectories)
+    gate = TrajectoryCandidateGate(ModeGateConfig(), projector)
+    result = gate.analyze(context, batch, tmp_path)
+    assert len(result.candidates) == 40
+    assert tuple(result.sampling_diagnostics.ancestor_ids) == tuple(range(40))
+    assert not result.sampling_diagnostics.resample_timesteps
+    np.testing.assert_array_equal(result.action_batch.actions, sample.action_batch.actions)
+    incomplete = {**diagnostics, "ancestor_ids": list(range(39))}
+    with pytest.raises(ValueError, match="cover every candidate"):
+        gate.analyze(context, replace(batch, metadata={"sampling_diagnostics": incomplete}), tmp_path)

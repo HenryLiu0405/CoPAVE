@@ -19,7 +19,7 @@ DEFAULTS = {
     "output_root": "./workspace/baseline_runs",
     "device": "cuda:0",
     "gpu_min_free_mib": 32768,
-    "protected_gpu_indices": [6],
+    "protected_gpu_indices": [],
     "seed": 20260825,
     "execution_horizon": 10,
     "inference_steps": 10,
@@ -27,7 +27,7 @@ DEFAULTS = {
     "num_steps_wait": 5,
     "observation_width": 128,
     "observation_height": 128,
-    "render_gpu_device_id": 8,
+    "render_gpu_device_id": 0,
     "steps_per_stage": 1000,
     "batch_size": 4,
     "gradient_accumulation_steps": 8,
@@ -89,8 +89,8 @@ def validate_config(cfg):
             raise ValueError("unknown demonstration input contract")
     # Standalone campaigns do not change the four-method scheduler's defaults
     # or the serialized configuration of existing experiments.
-    if cfg["method"] not in (*METHODS, "slow_loop_expansion"):
-        raise ValueError(f"method must be one of {METHODS}")
+    if cfg["method"] not in (*METHODS, "slow_loop_expansion", "pi05_v44"):
+        raise ValueError(f"unsupported baseline method {cfg['method']!r}")
     if cfg["gpu_min_free_mib"] <= 0 or any(not isinstance(i, int) or i < 0 for i in cfg["protected_gpu_indices"]):
         raise ValueError("invalid GPU memory requirement or protected GPU indices")
     for key in ("batch_size", "steps_per_stage", "inference_steps", "max_episode_steps", "log_every"):

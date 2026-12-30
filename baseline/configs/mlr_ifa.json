@@ -2,8 +2,46 @@
   "method": "mlr_ifa",
   "checkpoint": "./workspace/models/pi05_libero_finetuned_v044",
   "tokenizer": "./workspace/models/paligemma-tokenizer",
-  "protocol": "./workspace/self_improve/protocol/joint_eval_manifest.json",
+  "protocol": "baseline/configs/development_protocol.json",
   "output_root": "./workspace/baseline_runs",
   "device": "cuda:0",
-  "seed": 20260825
+  "seed": 20260825,
+  "task_selection": "baseline/configs/task_selection.json",
+  "experiment_id": "env_position20_20260910",
+  "fresh_baseline_inputs": true,
+  "render_gpu_device_id": 0,
+  "execution_horizon": 10,
+  "inference_steps": 10,
+  "max_episode_steps": 720,
+  "num_steps_wait": 5,
+  "observation_width": 128,
+  "observation_height": 128,
+  "experiment_plan": "baseline/configs/training_plan.json",
+  "steps_per_stage": 1000,
+  "batch_size": 4,
+  "gradient_accumulation_steps": 8,
+  "global_batch_size": 32,
+  "gradient_checkpointing": true,
+  "learning_rate": 2.5e-05,
+  "optimizer": {
+    "betas": [
+      0.9,
+      0.95
+    ],
+    "eps": 1e-08,
+    "weight_decay": 1e-10,
+    "warmup_steps": 1000,
+    "decay_steps": 30000,
+    "decay_lr": 2.5e-06
+  },
+  "max_grad_norm": 1.0,
+  "log_every": 20,
+  "demonstration_contract": "libero-pi05-eef-two-fingers-flip-hw-v1",
+  "mlr_ifa": {
+    "memory_bytes": 1073741824,
+    "replay_fraction": 0.5,
+    "ifa_weight": 0.1,
+    "angular_margin_scale": 0.72,
+    "similar_pair_fraction": 0.5
+  }
 }

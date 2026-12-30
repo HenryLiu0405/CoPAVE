@@ -1,0 +1,33 @@
+{
+  "schema_version": "baseline-task-selection-v1",
+  "experiment_id": "env_position20_20260910",
+  "parent_protocol_sha256": "faaa94e5fd3f216f321815d197d5b793de2c67c3517fab538c1e07cc4d634ab8",
+  "perturbation_variants": [
+    "use_environment",
+    "use_swap"
+  ],
+  "position_semantics": "LIBERO-PRO position perturbation uses use_swap and *_pos suites",
+  "task_keys": [
+    "libero_10::KITCHEN_SCENE4_put_the_black_bowl_in_the_bottom_drawer_of_the_cabinet_and_close_it::use_environment",
+    "libero_10::KITCHEN_SCENE6_put_the_yellow_and_white_mug_in_the_microwave_and_close_it::use_environment",
+    "libero_10::LIVING_ROOM_SCENE1_put_both_the_alphabet_soup_and_the_cream_cheese_box_in_the_basket::use_swap",
+    "libero_10::LIVING_ROOM_SCENE6_put_the_white_mug_on_the_plate_and_put_the_chocolate_pudding_to_the_right_of_the_plate::use_swap",
+    "libero_10::STUDY_SCENE1_pick_up_the_book_and_place_it_in_the_back_compartment_of_the_caddy::use_environment",
+    "libero_goal::open_the_middle_drawer_of_the_cabinet::use_environment",
+    "libero_goal::push_the_plate_to_the_front_of_the_stove::use_swap",
+    "libero_goal::put_the_bowl_on_the_plate::use_environment",
+    "libero_goal::put_the_cream_cheese_in_the_bowl::use_swap",
+    "libero_goal::put_the_wine_bottle_on_top_of_the_cabinet::use_swap",
+    "libero_object::pick_up_the_chocolate_pudding_and_place_it_in_the_basket::use_environment",
+    "libero_object::pick_up_the_cream_cheese_and_place_it_in_the_basket::use_swap",
+    "libero_object::pick_up_the_milk_and_place_it_in_the_basket::use_environment",
+    "libero_object::pick_up_the_orange_juice_and_place_it_in_the_basket::use_environment",
+    "libero_object::pick_up_the_tomato_sauce_and_place_it_in_the_basket::use_swap",
+    "libero_spatial::pick_up_the_black_bowl_next_to_the_cookie_box_and_place_it_on_the_plate::use_swap",
+    "libero_spatial::pick_up_the_black_bowl_next_to_the_ramekin_and_place_it_on_the_plate::use_environment",
+    "libero_spatial::pick_up_the_black_bowl_on_the_cookie_box_and_place_it_on_the_plate::use_swap",
+    "libero_spatial::pick_up_the_black_bowl_on_the_ramekin_and_place_it_on_the_plate::use_swap",
+    "libero_spatial::pick_up_the_black_bowl_on_the_wooden_cabinet_and_place_it_on_the_plate::use_environment"
+  ],
+  "selection_sha256": "8662d72fd1e4df4afdf9cb73e9c12e4a365305b2ecef1a77887242f773b65561"
+}

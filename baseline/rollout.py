@@ -51,7 +51,7 @@ def episode(runtime, cfg, context, *, method=None, record=False, on_policy=False
                 executed += 1
                 steps += 1
                 success |= bool(info.get("success", info.get("is_success", False)))
-                if terminated or truncated or steps >= step_budget:
+                if success or terminated or truncated or steps >= step_budget:
                     termination_reason = ("success" if success else "simulator_horizon" if info.get("TimeLimit.truncated")
                                           else "terminated" if terminated else "policy_step_budget")
                     ended = True

@@ -1,0 +1,19 @@
+{
+  "method": "pi05_v44",
+  "checkpoint": "./workspace/models/pi05_libero_finetuned_v044",
+  "tokenizer": "./workspace/models/paligemma-tokenizer",
+  "protocol": "baseline/configs/development_protocol.json",
+  "output_root": "./workspace/baseline_runs",
+  "device": "cuda:0",
+  "seed": 20260825,
+  "task_selection": "baseline/configs/task_selection.json",
+  "experiment_id": "env_position20_20260910",
+  "fresh_baseline_inputs": true,
+  "render_gpu_device_id": 0,
+  "execution_horizon": 10,
+  "inference_steps": 10,
+  "max_episode_steps": 720,
+  "num_steps_wait": 5,
+  "observation_width": 128,
+  "observation_height": 128
+}

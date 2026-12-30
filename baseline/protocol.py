@@ -19,8 +19,17 @@ class Protocol:
         if actual != manifest.get("manifest_sha256"):
             raise ValueError("joint protocol checksum mismatch")
         self.digest = actual
+        # Removing held-out state IDs changes the file digest. Preserve the
+        # original seed input so archived paired episodes keep the same RNG seeds.
+        self.seed_digest = self.digest
+        if manifest.get("schema_version") == "baseline-development-v1":
+            self.seed_digest = manifest["seed_manifest_sha256"]
+            if len(self.seed_digest) != 64 or any(c not in "0123456789abcdef" for c in self.seed_digest):
+                raise ValueError("invalid seed manifest digest")
+            if any(set(task["splits"]) != {TRAIN_SPLIT, *EVAL_SPLITS} for task in manifest["tasks"]):
+                raise ValueError("development protocol must contain only the four baseline splits")
         self.tasks = {v["task_key"]: v for v in manifest["tasks"]}
-        if len(self.tasks) != 40:
+        if len(self.tasks) != 40 or len(manifest["tasks"]) != 40:
             raise ValueError("expected the project's forty LIBERO-PRO cells")
         for task in self.tasks.values():
             if task["benchmark"] != "LIBERO-PRO" or task["perturbation_variant"] == "base":
@@ -42,7 +51,7 @@ class Protocol:
         for key in task_keys or self.order(seed):
             task = self.tasks[key]
             for state in task["splits"][split]:
-                material = f"baseline-context-v1:{self.digest}:{seed}:{key}:{state}:{split}"
+                material = f"baseline-context-v1:{self.seed_digest}:{seed}:{key}:{state}:{split}"
                 number = int.from_bytes(hashlib.sha256(material.encode()).digest()[:4], "big")
                 result.append({**{k: task[k] for k in ("task_key", "runtime_suite", "suite", "task_id", "task_index", "perturbation_variant")},
                                "init_state_id": int(state), "seed": number, "split": split})

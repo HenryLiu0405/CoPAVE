@@ -45,7 +45,7 @@ def make_environment(cfg, context):
     os.environ.setdefault("PYOPENGL_PLATFORM", "egl")
     # The existing adapter's EGL compatibility patch selects render_device_id
     # independently of CUDA. Robosuite otherwise mistakes the two namespaces
-    # for each other at import (the research cluster's working headless renderer is EGL 8).
+    # for each other at import.
     os.environ.pop("MUJOCO_EGL_DEVICE_ID", None)
     from core.env_adapters import create_adapter
     settings = {

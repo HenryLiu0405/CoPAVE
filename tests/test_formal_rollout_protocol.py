@@ -92,3 +92,37 @@ def test_complete_rollout_requirement_is_not_fifty_forced_retries():
         observed = controller.observe_chunk(ProgressEvidence('same', False, 1., 'predicate'),
                                             terminal_timeout=chunk == 71)
         assert (observed.route is ControllerRoute.EXPAND) == (chunk == 71)
+
+
+def test_formal_promotion_cannot_drop_initialized_verifier(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from mode_gate import promotion
+
+    installed = []
+    registry = SimpleNamespace(
+        active=lambda: SimpleNamespace(controller_mode="learned_verifier"),
+        install_artifact=lambda *args: installed.append(args),
+    )
+    monkeypatch.setattr(promotion, "checkpoint_digest", lambda path: "digest")
+    winner = {
+        "policy_id": "new", "checkpoint_path": str(tmp_path), "checkpoint_digest": "digest", "alpha_l": .8,
+    }
+    report = {
+        "schema_version": "raw-policy-gate-report-v1",
+        "decision": {"status": "POLICY_STAGED", "winner": winner},
+    }
+    with pytest.raises(RuntimeError, match="fixed-budget fallback"):
+        promotion.deploy_policy_gate(report=report, registry=registry, expected_revision=2)
+    assert not installed
+
+
+def test_advancing_stages_never_replenishes_retry_budget():
+    controller = EpisodeChunkController(formal_config())
+    controller.start_episode()
+    for index in range(50):
+        assert route(controller, ControllerRoute.RESTEER).route is ControllerRoute.RESTEER
+        controller.observe_chunk(ProgressEvidence(f"stage_{index + 1}", True, 1., "predicate", False))
+        assert controller.state.remaining_budget == 49 - index
+    assert route(controller, ControllerRoute.RESTEER).route is ControllerRoute.EXECUTE
+    assert controller.state.remaining_budget == 0

@@ -21,6 +21,7 @@
 /logs/
 /runs/
 /wandb/
+/baseline/.locks/
 /baseline/experiments/
 /baseline/reports/
 *.safetensors

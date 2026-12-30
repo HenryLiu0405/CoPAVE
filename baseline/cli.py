@@ -65,6 +65,10 @@ def main(argv=None):
             cfg[key] = value
     from .config import validate_config
     validate_config(cfg)
+    if cfg["method"] == "pi05_v44" and (args.command not in ("plan", "evaluate") or getattr(args, "artifact", None)):
+        raise ValueError("pi05_v44 supports only planning and evaluation without an artifact")
+    if cfg["method"] == "slow_loop_expansion":
+        raise ValueError("use python -m baseline.slow_loop_expansion for the fixed slow loop")
     if getattr(args, "limit", None) is not None and args.limit <= 0:
         raise ValueError("limit must be positive")
     if getattr(args, "repeats", 1) <= 0:
@@ -104,7 +108,7 @@ def main(argv=None):
         if args.continue_from and cfg["method"] != "continual_vla_rl":
             raise ValueError("--continue-from train is only for a zero-update GRPO prefix; other methods use --resume")
         if cfg["method"] in ("clare", "mlr_ifa") and not args.task_data:
-            raise ValueError("CLARE/MLR-IFA require --task-data; see configs/task_data.example.json")
+            raise ValueError("CLARE/MLR-IFA require --task-data with prepared demonstration sources")
         if cfg["method"] == "rl2_vla" and not args.rollouts:
             raise ValueError("RL2 needs --rollouts from the separate baseline collect command")
         if cfg["method"] == "rl2_vla" and task_keys:

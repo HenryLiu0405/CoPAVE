@@ -17,6 +17,8 @@ Each method ran on the same 20 tasks with two initial states per task from the f
 
 The base policy was π0.5 v44, already fine-tuned on LIBERO. VLS kept those weights frozen and used 40 particles, 10 flow steps, guidance scale 80 and diversity scale 10. It executed the first 10 steps of each 50-step prediction before replanning. CLARE, MLR-IFA and RL²-VLA were project adaptations. The CLARE and MLR-IFA rows use reruns after an observation preprocessing fix.
 
+The archived VLS run used external stage recognition. The [released evaluator](../baseline/README.md) uses fixed first-stage guidance, so its outputs should be reported separately.
+
 The slow loop fine-tuned on every task and merged each update with a fixed coefficient of 0.8. It used no online steering or learned routing. Only its final model contributes to the comparison.
 
 ## Files and interpretation
