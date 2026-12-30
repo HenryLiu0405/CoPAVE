@@ -1,0 +1,5 @@
+# Offline tests on Python 3.12. These versions describe the tested CPU environment.
+numpy==2.4.6
+pytest==9.0.3
+scipy==1.17.1
+torch==2.12.0

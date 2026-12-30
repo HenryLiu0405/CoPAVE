@@ -1,0 +1,9 @@
+{
+  "method": "mlr_ifa",
+  "checkpoint": "./workspace/models/pi05_libero_finetuned_v044",
+  "tokenizer": "./workspace/models/paligemma-tokenizer",
+  "protocol": "./workspace/self_improve/protocol/joint_eval_manifest.json",
+  "output_root": "./workspace/baseline_runs",
+  "device": "cuda:0",
+  "seed": 20260825
+}

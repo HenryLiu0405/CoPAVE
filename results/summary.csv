@@ -1,0 +1,7 @@
+method,environment_successes,environment_episodes,environment_success_rate,position_successes,position_episodes,position_success_rate,overall_successes,overall_episodes,overall_success_rate
+v44,12,20,0.600,3,20,0.150,15,40,0.375
+v44_vls,9,20,0.450,4,20,0.200,13,40,0.325
+clare,11,20,0.550,2,20,0.100,13,40,0.325
+mlr_ifa,11,20,0.550,8,20,0.400,19,40,0.475
+rl2_vla,10,20,0.500,4,20,0.200,14,40,0.350
+slow_loop_alpha_0_8,11,20,0.550,7,20,0.350,18,40,0.450
