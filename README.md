@@ -49,7 +49,3 @@ The [development protocol](baseline/configs/development_protocol.json) and [task
 The [runtime notes](docs/runtime.md) describe the steering parameters, external dependencies and data needed to run the experiments. This snapshot includes the implementation, selected offline tests and aggregated results. It excludes checkpoints, demonstrations, private planner settings and original run logs.
 
 The [test dependencies](requirements-test.txt) cover CPU checks only. From the repository root, run `python -m pytest -q tests` in a test environment. The tests run offline on CPU without launching a simulator or loading the v44 checkpoint.
-
-## Credits
-
-CoPAVE grew out of work by Hengyi Liu and Zhuo Li on a codebase derived from [Vision–Language Steering](https://github.com/Vision-Language-Steering/code). See the [source acknowledgments](NOTICE.md) and [inherited license](LICENSE).
