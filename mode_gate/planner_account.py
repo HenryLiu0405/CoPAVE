@@ -8,31 +8,46 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 from pathlib import Path
 import time
 from types import SimpleNamespace
+from typing import Any
 from uuid import uuid4
 
 from .codex_account import validate_visual_review
+from .config import validate_planner_setting
 from .io_utils import atomic_write_json
+from .redaction import redact_text
 
 
-MODEL = "gpt-6-astra"
-REASONING = "ultra"
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs/planner_account.json"
+
+
+def _validate_profile(value: dict) -> dict:
+    if (not isinstance(value, dict)
+            or value.get("schema_version") != "codex-top-level-planner-v1"
+            or value.get("auth_mode") != "chatgpt"
+            or not isinstance(value.get("planner_thread_id"), str)
+            or not value["planner_thread_id"].strip()
+            or not isinstance(value.get("queue_root"), str)
+            or not Path(value["queue_root"]).is_absolute()):
+        raise ValueError("invalid Codex account planner configuration; no provider fallback")
+    for key in ("model", "reasoning_effort"):
+        validate_planner_setting(key, value.get(key))
+    try:
+        timeout = float(value.get("timeout_seconds"))
+    except (ValueError, TypeError):
+        raise ValueError("invalid planner timeout_seconds") from None
+    if not math.isfinite(timeout) or timeout <= 0 or isinstance(value["timeout_seconds"], bool):
+        raise ValueError("invalid planner timeout_seconds")
+    return value
 
 
 def load_planner_account_config(path: Path = DEFAULT_CONFIG) -> dict:
     if not Path(path).is_file():
         raise FileNotFoundError("Private planner configuration is excluded from this source release.")
-    value = json.loads(Path(path).read_text())
-    if (value.get("schema_version") != "codex-top-level-planner-v1"
-            or value.get("auth_mode") != "chatgpt"
-            or value.get("model") != MODEL or value.get("reasoning_effort") != REASONING
-            or not value.get("planner_thread_id") or float(value.get("timeout_seconds", 0)) <= 0
-            or not Path(value.get("queue_root", "")).is_absolute()):
-        raise ValueError("invalid Codex account planner configuration; no provider fallback")
-    return value
+    return _validate_profile(json.loads(Path(path).read_text()))
 
 
 def is_designated_reviewer(identity: object) -> bool:
@@ -52,7 +67,7 @@ def validate_planner_response(request: dict, response: dict) -> None:
         if response.get(key) != request.get(key):
             raise ValueError(f"planner response {key} mismatch")
     if response.get("error"):
-        raise ValueError(f"planner reported an error: {response['error']}")
+        raise ValueError(f"planner reported an error: {redact_text(str(response['error']))}")
     validate_visual_review(request, response)
     from jsonschema import Draft202012Validator
     Draft202012Validator(request["schema"]).validate(response.get("result"))
@@ -63,9 +78,9 @@ class CodexPlannerClient:
     auth_mode = "chatgpt"
 
     def __init__(self, config: dict | None = None, *, ignore_experiment_pause: bool = False):
-        self.config = dict(config) if config is not None else load_planner_account_config()
-        if self.config.get("model") != MODEL or self.config.get("reasoning_effort") != REASONING:
-            raise ValueError("Codex planner must use gpt-6-astra / ultra")
+        self.config = _validate_profile(dict(config)) if config is not None else load_planner_account_config()
+        self.model = self.config["model"]
+        self.reasoning_effort = self.config["reasoning_effort"]
         self.queue_root = Path(self.config["queue_root"])
         self.timeout_seconds = float(self.config["timeout_seconds"])
         self.ignore_experiment_pause = ignore_experiment_pause
@@ -76,15 +91,18 @@ class CodexPlannerClient:
         return SimpleNamespace(name=model, auth_mode=self.auth_mode)
 
     def _check_model(self, model: str) -> None:
-        if model != MODEL:
-            raise ValueError("Gemini/API model substitution is disabled for the account planner")
+        if model != self.model:
+            raise ValueError("planner model does not match the private account profile")
+
+    def _check_effort(self, effort: str) -> None:
+        if effort != self.reasoning_effort:
+            raise ValueError("planner reasoning effort does not match the private account profile")
 
     def create(self, *, model, system_instruction, input, response_format,
                generation_config=None, store=False):
         self._check_model(model)
         del store
-        if (generation_config or {}).get("thinking_level", REASONING) != REASONING:
-            raise ValueError("account planner reasoning must remain ultra")
+        self._check_effort((generation_config or {}).get("thinking_level", self.reasoning_effort))
         texts, images = [], []
         for item in input:
             if item["type"] == "text":
@@ -100,6 +118,7 @@ class CodexPlannerClient:
         self._check_model(model)
         if not isinstance(config, dict):
             raise ValueError("account planning requires a plain JSON output contract")
+        self._check_effort(config.get("reasoning_effort", self.reasoning_effort))
         return self.request(prompt="\n\n".join(contents), schema=config["response_json_schema"])
 
     def request(self, *, prompt: str, schema: dict, images=(), purpose="structured_planning"):
@@ -126,7 +145,7 @@ class CodexPlannerClient:
         visuals["manifest_sha256"] = hashlib.sha256(json.dumps(visuals, sort_keys=True).encode()).hexdigest()
         value = {"schema_version": "codex-planner-request-v1", "request_id": request_id,
                  "created_at": time.time(), "expires_at": time.time() + self.timeout_seconds,
-                 "model": MODEL, "reasoning_effort": REASONING, "auth_mode": self.auth_mode,
+                 "model": self.model, "reasoning_effort": self.reasoning_effort, "auth_mode": self.auth_mode,
                  "planner_thread_id": self.config["planner_thread_id"], "purpose": purpose,
                  "schema": schema, "prompt": prompt, "visual_observations": visuals}
         value["request_sha256"] = hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
@@ -145,7 +164,7 @@ class CodexPlannerClient:
             response = json.loads((folder / "response.json").read_text())
             validate_planner_response(value, response)
         except BaseException as exc:
-            atomic_write_json(folder / "cancelled.json", {"reason": f"{type(exc).__name__}: {exc}"})
+            atomic_write_json(folder / "cancelled.json", {"reason": redact_text(f"{type(exc).__name__}: {exc}")})
             raise
         metadata = {key: value[key] for key in ("model", "reasoning_effort", "auth_mode", "planner_thread_id", "request_sha256", "request_id")}
         metadata.update(request_path=str(folder / "request.json"),
@@ -153,3 +172,24 @@ class CodexPlannerClient:
         text = json.dumps(response["result"], ensure_ascii=False)
         return SimpleNamespace(text=text, output_text=text, usage_metadata=None,
                                planner_metadata=metadata)
+
+
+def resolve_planner(client: Any, model: str | None, thinking_level: str | None) -> tuple[Any, str, str]:
+    """Bind every planner consumer to one local profile, with optional consistency checks."""
+    if client is None:
+        client = CodexPlannerClient()
+    if isinstance(client, CodexPlannerClient):
+        if model is not None:
+            client._check_model(model)
+        if thinking_level is not None:
+            client._check_effort(thinking_level)
+        return client, client.model, client.reasoning_effort
+
+    # Explicitly injected test/legacy clients never trigger account or provider discovery.
+    if model is None:
+        model = getattr(client, "model", "injected")
+    if thinking_level is None:
+        thinking_level = getattr(client, "reasoning_effort", "medium")
+    validate_planner_setting("model", model)
+    validate_planner_setting("thinking_level", thinking_level)
+    return client, model, thinking_level

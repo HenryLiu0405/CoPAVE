@@ -14,7 +14,9 @@ import time
 import re
 from datetime import datetime
 
+from mode_gate.redaction import redact_text
 from utils.logging_utils import SteerLogger
+from vlm_query.settings import reward_model
 log = SteerLogger("VLMAgent")
 
 
@@ -115,7 +117,7 @@ def call_openai_with_network_recovery(
             log.warning(
                 f"Transient OpenAI failure during {recovery_label}; keeping the "
                 f"runtime warm and retrying the same request in {delay_seconds}s "
-                f"(network failure {failure_count}): {error}"
+                f"(network failure {failure_count}): {type(error).__name__}"
             )
             sleep_fn(delay_seconds)
 
@@ -127,19 +129,12 @@ def encode_image(image_path):
 
 class VLMAgent:
     def __init__(self, config, base_dir=None, env_type=None):
-        self.config = config
+        self.config = dict(config)
+        self.config['model'] = reward_model(config.get('model'))
         self.env_type = env_type
 
-        # Support Azure OpenAI or standard OpenAI
-        api_key = config.get('api_key') or os.environ.get('OPENAI_API_KEY')
-        base_url = config.get('base_url') or os.environ.get('AZURE_OPENAI_BASE_URL')  # For Azure OpenAI
-
-        if base_url:
-            self.client = OpenAI(api_key=api_key, base_url=base_url)
-            log.info("Using a custom OpenAI endpoint")
-        else:
-            self.client = OpenAI(api_key=api_key)
-            log.info("Using standard OpenAI endpoint")
+        # Cached guidance and raw-policy runs do not need provider credentials.
+        self.client = None
 
         self.base_dir = base_dir
         # self.task_dir = os.path.join(self.base_dir, "vlm_agent")
@@ -191,6 +186,14 @@ class VLMAgent:
             self.segmentation_template = None
 
 
+    def _online_client(self):
+        if self.client is None:
+            self.config['model'] = reward_model(self.config['model'], required=True)
+            key = self.config.get('api_key') or os.environ.get('OPENAI_API_KEY')
+            url = self.config.get('base_url') or os.environ.get('AZURE_OPENAI_BASE_URL')
+            self.client = OpenAI(api_key=key, base_url=url)
+        return self.client
+
     def _build_prompt(self, image_path, instruction, template=None, save_dir=None, **kwargs):
         """
         Build prompt for VLM API call.
@@ -223,7 +226,7 @@ class VLMAgent:
         # save prompt if save_dir is provided
         if save_dir is not None:
             with open(os.path.join(save_dir, 'prompt.txt'), 'w', encoding='utf-8') as f:
-                f.write(prompt_text)
+                f.write(redact_text(prompt_text))
         
         messages = [
             {
@@ -315,7 +318,6 @@ class VLMAgent:
                 metadata[k] = v.tolist()
         with open(os.path.join(self.task_dir, 'metadata.json'), 'w') as f:
             json.dump(metadata, f, indent=2)
-        print(f"Metadata saved to {os.path.join(self.task_dir, 'metadata.json')}")
 
     def generate_guidance(self, img, instruction, metadata: dict):
         """
@@ -337,7 +339,7 @@ class VLMAgent:
         # Stream back the response. The complete stream is the retry unit so a
         # tunnel reset midway cannot leak a partial guidance program downstream.
         def request_guidance_once():
-            stream = self.client.chat.completions.create(
+            stream = self._online_client().chat.completions.create(
                 model=self.config['model'],
                 messages=messages,
                 temperature=self.config['temperature'],
@@ -475,7 +477,7 @@ class VLMAgent:
 
         try:
             response = call_openai_with_network_recovery(
-                lambda: self.client.chat.completions.create(
+                lambda: self._online_client().chat.completions.create(
                     model=self.config['model'],
                     messages=messages,
                     temperature=0.3,  # Lower temperature for consistent outputs
@@ -484,7 +486,6 @@ class VLMAgent:
                 recovery_label="segmentation planning",
             )
             output = response.choices[0].message.content.strip()
-            log.info(f"[Segmentation Planning] VLM output: {output}")
 
             # Parse JSON output
             # Find JSON block in response
@@ -496,7 +497,7 @@ class VLMAgent:
                 log.info(f"[Segmentation Planning] Planned object parts: {object_parts}")
                 return object_parts
             else:
-                log.warning(f"Could not parse JSON from output: {output}")
+                log.warning("Could not parse JSON from the segmentation response")
                 return None
 
         except Exception as e:

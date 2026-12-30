@@ -17,6 +17,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from .evaluation import EpisodeLedger, PolicyScore, assert_raw_profile, wilson_interval
 from .io_utils import atomic_write_json
+from .redaction import RedactingStream, redact_for_log, redact_text
 
 
 @dataclass(frozen=True)
@@ -412,7 +413,7 @@ class HydraRawEpisodeExecutor:
             timeout=self.timeout_seconds,
             check=False,
         )
-        (run_dir / "executor.log").write_text(process.stdout, encoding="utf-8")
+        (run_dir / "executor.log").write_text(redact_text(process.stdout), encoding="utf-8")
         if process.returncode != 0:
             raise RuntimeError(
                 f"raw episode failed with exit {process.returncode}; see {run_dir / 'executor.log'}"
@@ -453,13 +454,13 @@ class HydraRawEpisodeExecutor:
                 f"policy.pi05.pretrained_path={checkpoint_path}",
                 f"main.output_dir={run_dir}", *self.extra_overrides,
             ])
-        atomic_write_json(run_dir / "evaluation_context.json", {
+        atomic_write_json(run_dir / "evaluation_context.json", redact_for_log({
             "schema_version": "raw-evaluation-context-v1",
             "policy_id": policy_id,
             "checkpoint_path": str(checkpoint_path),
             "context": asdict(context),
             "config": OmegaConf.to_container(cfg, resolve=True),
-        })
+        }))
         checkpoint = str(checkpoint_path.resolve())
         if self._runner is not None and self._checkpoint != checkpoint:
             self._runner.adapter.close()
@@ -502,11 +503,13 @@ class HydraRawEpisodeExecutor:
 def _warm_episode_log(path: Path):
     """Do not leave resident loggers attached to a closed episode stream."""
     console = sys.stdout
-    with path.open("a", encoding="utf-8") as stream:
+    with path.open("a", encoding="utf-8") as output:
+        stream = RedactingStream(output)
         with redirect_stdout(stream), redirect_stderr(stream):
             try:
                 yield
             finally:
+                stream.flush()
                 loggers = [logging.getLogger(), *logging.Logger.manager.loggerDict.values()]
                 for logger in loggers:
                     if not isinstance(logger, logging.Logger):

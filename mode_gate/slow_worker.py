@@ -41,6 +41,7 @@ from .experiment_contract import (
 from .data_pipeline import curate_and_export_ticket
 from .incidents import IncidentMemory
 from .io_utils import atomic_write_json, sha256_file
+from .redaction import redact_text
 from .job_runner import SERVER_PYTHON, execute_job_spec
 from .registry import PolicyRegistry
 from .promotion import deploy_policy_gate
@@ -194,13 +195,13 @@ class SlowLoopWorker:
                     {
                         "state": job.state.value,
                         "error_type": type(exc).__name__,
-                        "error": str(exc),
+                        "error": redact_text(str(exc)),
                     }
                 ),
                 metadata={
                     "resume_state": job.state.value,
                     "last_error_type": type(exc).__name__,
-                    "last_error": str(exc),
+                    "last_error": redact_text(str(exc)),
                 },
             )
 

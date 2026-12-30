@@ -24,6 +24,8 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from mode_gate.redaction import redact_text
+
 DIVERSITY = "确保采集动作的多样性，不要每个示范都一样，起码包含2-3种"
 ROLE = "offline_precollection_for_future_experiments"
 TERMINAL = {"COMPLETE", "COMPLETE_REUSED", "NEEDS_HUMAN", "INFRA_ERROR"}
@@ -502,7 +504,7 @@ class BatchRunner:
                         return 0
                     raise RuntimeError(f"collection infrastructure state: {item['state']}")
                 except Exception as exc:
-                    item["last_error"] = f"{type(exc).__name__}: {exc}"
+                    item["last_error"] = redact_text(f"{type(exc).__name__}: {exc}")
                     self.event("INFRASTRUCTURE_ERROR", ticket_id=ticket_path.parent.name, error=item["last_error"],
                         physical_failure_count_unchanged=True)
                     if owned_collectors(self.root):

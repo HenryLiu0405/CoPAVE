@@ -21,11 +21,9 @@ if str(REPO_ROOT) not in sys.path:
 from mode_gate.io_utils import atomic_write_json  # noqa: E402
 from mode_gate.preflight import gemini_canary_source_fingerprint  # noqa: E402
 from mode_gate.semantic_planner import SemanticPlanner  # noqa: E402
-from mode_gate.planner_account import load_planner_account_config  # noqa: E402
-from mode_gate.tickets import (  # noqa: E402
-    TICKET_PLANNER_MODEL,
-    TicketCollectionPlanner,
-)
+from mode_gate.planner_account import CodexPlannerClient  # noqa: E402
+from mode_gate.redaction import redact_for_log, redact_text  # noqa: E402
+from mode_gate.tickets import TicketCollectionPlanner  # noqa: E402
 from core.gemini_grounder import GeminiGrounder, GeminiStageRecognizer  # noqa: E402
 
 
@@ -41,7 +39,8 @@ def main() -> int:
     parser.add_argument("--max-latency-seconds", type=float, default=4800.0)
     args = parser.parse_args()
 
-    profile = load_planner_account_config()
+    client = CodexPlannerClient()
+    profile = client.config
     started = time.monotonic()
     error = None
     interaction_exercised = False
@@ -52,7 +51,7 @@ def main() -> int:
     stage_result = None
     ticket_result = None
     try:
-        planner = SemanticPlanner(cache_dir=args.output.parent / "account_cache")
+        planner = SemanticPlanner(client=client, cache_dir=args.output.parent / "account_cache")
         planner.preflight(exercise_interactions=True)
         interaction_exercised = True
 
@@ -60,7 +59,7 @@ def main() -> int:
         # verifies request/schema compatibility without exporting a simulator frame.
         image = np.full((128, 128, 3), 245, dtype=np.uint8)
         image[30:98, 34:94] = np.array([210, 25, 25], dtype=np.uint8)
-        visual_config = {"model": profile["model"], "thinking_level": profile["reasoning_effort"]}
+        visual_config = {"client": client}
         detections = GeminiGrounder(visual_config).detect_objects(
             image, ["large red rectangle"]
         )
@@ -78,7 +77,7 @@ def main() -> int:
         )
         stage_exercised = True
 
-        collection, ticket_provenance = TicketCollectionPlanner().plan(
+        collection, ticket_provenance = TicketCollectionPlanner(client=client).plan(
             task_instruction="slide open the top drawer and place the bowl in it",
             failure_mode="UNKNOWN",
             required_trajectory_pattern=(
@@ -96,7 +95,7 @@ def main() -> int:
         }
         ticket_exercised = True
     except Exception as exc:  # Persist a sanitized failure for the blocking preflight.
-        error = f"{type(exc).__name__}: {exc}"
+        error = redact_text(f"{type(exc).__name__}: {exc}")
     elapsed = time.monotonic() - started
     passed = (
         error is None
@@ -123,7 +122,7 @@ def main() -> int:
         "grounding_detection_count": grounding_detection_count,
         "stage_exercised": stage_exercised,
         "stage_result": stage_result,
-        "ticket_model": TICKET_PLANNER_MODEL,
+        "ticket_model": ticket_result["model"] if ticket_result else None,
         "ticket_exercised": ticket_exercised,
         "ticket_result": ticket_result,
         "visual_input_kind": "synthetic",
@@ -131,7 +130,8 @@ def main() -> int:
         "error": error,
     }
     atomic_write_json(args.output, value)
-    print(json.dumps(value, indent=2, sort_keys=True))
+    # The private preflight record requires an exact identity match. Keep it out of logs.
+    print(json.dumps(redact_for_log(value), indent=2, sort_keys=True))
     if not passed:
         raise RuntimeError(f"Account planner canary failed: {error or 'latency threshold'}")
     return 0

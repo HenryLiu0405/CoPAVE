@@ -24,6 +24,7 @@ from .checkpoint_math import checkpoint_digest, partition_counts
 from .config import ModeGateConfig
 from .eval_manifest import validate_libero_pro_manifest
 from .io_utils import atomic_write_json, sha256_file
+from .redaction import redact_for_log
 
 
 SNAPSHOT_CANARY_SOURCE_PATHS = (
@@ -187,6 +188,7 @@ def run_preflight(
         "passed": all(item.passed for item in checks),
         "checks": [asdict(item) for item in checks],
     }
+    result = redact_for_log(result)
     atomic_write_json(Path(output_path), result)
     if not result["passed"]:
         failed = [item.name for item in checks if not item.passed]

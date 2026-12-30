@@ -15,6 +15,7 @@ from typing import Any, Callable, Mapping, Sequence
 import numpy as np
 
 from .io_utils import atomic_write_json
+from .redaction import redact_text
 from .policy_evaluator import EvaluationContext, RawEpisodeResult
 
 
@@ -116,7 +117,7 @@ class RolloutThroughputBenchmark:
                     row = {
                         "valid": False,
                         "error_type": type(exc).__name__,
-                        "error": str(exc),
+                        "error": redact_text(str(exc)),
                         "duration_seconds": time.monotonic() - item_started,
                     }
                 return context.episode_key, row

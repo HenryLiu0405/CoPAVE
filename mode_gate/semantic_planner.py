@@ -18,6 +18,8 @@ from typing import Any, Callable, Mapping, Sequence
 from pydantic import BaseModel, ConfigDict, Field
 
 from .agents import AgentCallError
+from .planner_account import CodexPlannerClient, resolve_planner
+from .redaction import redact_text
 from .types import (
     GateContext,
     GeometryEvidence,
@@ -97,7 +99,7 @@ def score_semantics_with_network_recovery(
                 recovery_label,
                 delay,
                 retry_index,
-                exc,
+                redact_text(str(exc)),
             )
             sleeper(delay)
 
@@ -129,7 +131,7 @@ def preflight_with_network_recovery(
                 recovery_label,
                 delay,
                 retry_index,
-                exc,
+                redact_text(str(exc)),
             )
             sleeper(delay)
 
@@ -139,7 +141,8 @@ class GeminiCallBudgetExceeded(AgentCallError):
 
 
 class _ProviderCallBudget:
-    def __init__(self, *, max_calls: int, ledger_path: Path | None) -> None:
+    def __init__(self, *, max_calls: int, ledger_path: Path | None, auth_mode: str | None = "chatgpt") -> None:
+        self.auth_mode = "chatgpt" if auth_mode == "chatgpt" else "historical_api"
         self.max_calls = int(max_calls)
         if self.max_calls < 0:
             raise ValueError("max_provider_calls must be non-negative")
@@ -181,9 +184,9 @@ class _ProviderCallBudget:
             sequence = used + 1
             event = {
                 "schema_version": "gemini-provider-call-budget-v1",
-                "event": ("ACCOUNT_PLANNER_CALL_RESERVED" if model == "gpt-6-astra"
-                          or model.startswith("codex-account:") else "GEMINI_PROVIDER_CALL_RESERVED"),
-                "auth_mode": ("chatgpt" if model == "gpt-6-astra" or model.startswith("codex-account:") else "historical_api"),
+                "event": ("ACCOUNT_PLANNER_CALL_RESERVED" if self.auth_mode == "chatgpt"
+                          else "GEMINI_PROVIDER_CALL_RESERVED"),
+                "auth_mode": self.auth_mode,
                 "sequence": sequence,
                 "configured_max_calls": self.max_calls,
                 "model": model,
@@ -254,7 +257,7 @@ class SemanticPlanner:
     def __init__(
         self,
         *,
-        model: str = "gpt-6-astra",
+        model: str | None = None,
         prompt_version: str = "candidate-scorer-v4",
         timeout_seconds: float = 1200.0,
         max_retries: int = 2,
@@ -263,19 +266,13 @@ class SemanticPlanner:
         client: Any = None,
         max_provider_calls: int = 0,
         call_ledger_path: Path | None = None,
-        thinking_level: str = "ultra",
+        thinking_level: str | None = None,
     ) -> None:
-        if model != "gpt-6-astra" and not (client is not None and model == "gemini-robotics-er-2-preview"):
-            raise ValueError(
-                "fixed_budget_10 semantic planner requires "
-                "gpt-6-astra through the Codex account task"
-            )
-        self.model = model
-        self.thinking_level = str(thinking_level)
-        if self.thinking_level not in {"minimal", "low", "medium", "high", "ultra"}:
-            raise ValueError("unsupported planner thinking_level")
+        self.client, self.model, self.thinking_level = resolve_planner(client, model, thinking_level)
         self.prompt_version = prompt_version
         self.timeout_seconds = float(timeout_seconds)
+        if isinstance(self.client, CodexPlannerClient):
+            self.timeout_seconds = max(self.timeout_seconds, self.client.timeout_seconds + 5)
         self.max_retries = int(max_retries)
         self.cache_dir = Path(cache_dir) if cache_dir is not None else None
         if self.cache_dir is not None:
@@ -283,14 +280,8 @@ class SemanticPlanner:
         self._provider_budget = _ProviderCallBudget(
             max_calls=max_provider_calls,
             ledger_path=call_ledger_path,
+            auth_mode=getattr(self.client, "auth_mode", None),
         )
-        if client is None:
-            from .planner_account import CodexPlannerClient
-            client = CodexPlannerClient()
-            if thinking_level != "ultra":
-                raise ValueError("Codex account planner requires ultra reasoning")
-            self.timeout_seconds = max(self.timeout_seconds, client.timeout_seconds + 5)
-        self.client = client
 
     def increase_provider_call_cap(
         self,
@@ -325,6 +316,7 @@ class SemanticPlanner:
         self._provider_budget = _ProviderCallBudget(
             max_calls=new_max,
             ledger_path=new_ledger,
+            auth_mode=current.auth_mode,
         )
 
     def reconfigure_provider_call_budget(
@@ -338,6 +330,7 @@ class SemanticPlanner:
         self._provider_budget = _ProviderCallBudget(
             max_calls=new_max,
             ledger_path=Path(call_ledger_path).resolve(),
+            auth_mode=self._provider_budget.auth_mode,
         )
 
     def preflight(self, *, exercise_interactions: bool = False) -> None:

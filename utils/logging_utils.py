@@ -14,8 +14,10 @@ Usage:
 import logging
 import sys
 
+from mode_gate.redaction import RedactingFormatter, redact_text
 
-class ColoredFormatter(logging.Formatter):
+
+class ColoredFormatter(RedactingFormatter):
     """Custom formatter with colors for different log levels."""
     
     # ANSI color codes
@@ -36,19 +38,11 @@ class ColoredFormatter(logging.Formatter):
         self.use_colors = use_colors
     
     def format(self, record):
-        if self.use_colors:
-            levelname = record.levelname
-            color = self.COLORS.get(levelname, self.COLORS['RESET'])
-            reset = self.COLORS['RESET']
-            bold = self.COLORS['BOLD']
-            
-            # Color the level name
-            record.levelname = f"{color}{bold}{levelname}{reset}"
-            
-            # Color the message based on level
-            record.msg = f"{color}{record.msg}{reset}"
-        
-        return super().format(record)
+        message = super().format(record)
+        if not self.use_colors:
+            return message
+        color = self.COLORS.get(record.levelname, self.COLORS['RESET'])
+        return f"{color}{message}{self.COLORS['RESET']}"
 
 
 def get_logger(name: str, level: int = logging.DEBUG) -> logging.Logger:
@@ -136,17 +130,17 @@ class SteerLogger:
 # Quick access function
 def log_info(prefix: str, msg: str):
     """Quick colored info log."""
-    print(f"\033[92m\033[1m[{prefix}]\033[0m \033[92m{msg}\033[0m")
+    print(f"\033[92m\033[1m[{redact_text(prefix)}]\033[0m \033[92m{redact_text(str(msg))}\033[0m")
 
 def log_debug(prefix: str, msg: str):
     """Quick colored debug log."""
-    print(f"\033[94m\033[1m[{prefix}]\033[0m \033[94m{msg}\033[0m")
+    print(f"\033[94m\033[1m[{redact_text(prefix)}]\033[0m \033[94m{redact_text(str(msg))}\033[0m")
 
 def log_warning(prefix: str, msg: str):
     """Quick colored warning log."""
-    print(f"\033[93m\033[1m[{prefix}]\033[0m \033[93m{msg}\033[0m")
+    print(f"\033[93m\033[1m[{redact_text(prefix)}]\033[0m \033[93m{redact_text(str(msg))}\033[0m")
 
 def log_error(prefix: str, msg: str):
     """Quick colored error log."""
-    print(f"\033[91m\033[1m[{prefix}]\033[0m \033[91m{msg}\033[0m")
+    print(f"\033[91m\033[1m[{redact_text(prefix)}]\033[0m \033[91m{redact_text(str(msg))}\033[0m")
 

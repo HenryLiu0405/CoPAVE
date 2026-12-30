@@ -72,6 +72,7 @@ from vlm_query.vlm_agent import VLMAgent
 from utils.vis_utils import TrajectoryVideoRecorder, add_text_to_image
 from mode_gate.experiment_contract import label_contract_payload
 from mode_gate.formal_protocol import prepare_requested_coordinators
+from mode_gate.redaction import redact_text
 
 # Only an explicit PID/hash-checked warm migration can refresh coordinators.
 prepare_requested_coordinators()
@@ -207,9 +208,6 @@ class Main:
         if torch.cuda.is_available() and self.device.startswith("cuda"):
             torch.cuda.set_device(torch.device(self.device))
 
-        # Log the resolved configuration
-        log.info(f"Configuration:\n{OmegaConf.to_yaml(cfg, resolve=True)[:500]}...")
-
         # Set random seed
         seed = cfg.get('seed', 0)
         np.random.seed(seed)
@@ -218,7 +216,8 @@ class Main:
 
         # Get backend from config
         self.backend = cfg.backend.get('backend', 'calvin')
-        log.info(f"Using backend: {self.backend}")
+        log.info(f"Using backend: {self.backend}, device={self.device}, seed={seed}, "
+                 f"mode_gate={self.mode_gate_config.enabled}")
 
         # Get backend-specific config
         env_config = OmegaConf.to_container(cfg.backend.get(self.backend, {}), resolve=True)
@@ -632,7 +631,7 @@ class Main:
                 "launch_status": "failed",
                 "job_id": slow_job.job_id,
                 "error_type": type(exc).__name__,
-                "error": str(exc),
+                "error": redact_text(str(exc)),
             }
             atomic_write_json(
                 persistent_root
@@ -1029,7 +1028,8 @@ class Main:
                         "progress_history": list(
                             self.mode_aware_runtime.progress_history[-8:]
                         ),
-                        "planner_model": self.mode_gate_config.planner_model,
+                        "planner_model": self.mode_aware_runtime.planner.model,
+                        "planner_reasoning_effort": self.mode_aware_runtime.planner.thinking_level,
                         "planner_prompt_version": self.mode_gate_config.planner_prompt_version,
                         "gemini_thinking_level": self.mode_gate_config.verifier_thinking_level,
                         "label_version": self.mode_gate_config.label_version,
@@ -1503,7 +1503,7 @@ class Main:
                     result = load_program(generated)
                 except ValueError as error:
                     atomic_write_json(directory / 'validation_error.json', {
-                        'generation_attempt': attempt, 'error': f'{type(error).__name__}: {error}',
+                        'generation_attempt': attempt, 'error': redact_text(f'{type(error).__name__}: {error}'),
                         'executed_steps': 0, 'native_failure_label_allowed': False,
                     })
                     if attempt == attempts:
@@ -1514,7 +1514,7 @@ class Main:
                     previous = raw.read_text()[:16000] if raw.is_file() else ''
                     feedback = ('\nPrevious output failed runtime validation. Keep the same scene, '
                                 'task and intended reward; repair its unsupported syntax/operations.\n'
-                                f'Validation error: {error}\nPrevious output:\n{previous}\n')
+                                f'Validation error: {redact_text(str(error))}\nPrevious output:\n{previous}\n')
                     continue
                 atomic_write_json(directory / 'validation_result.json', {
                     'accepted': True, 'generation_attempt': attempt,
@@ -1533,7 +1533,7 @@ class Main:
             self.mode_gate_incidents.record_fact(
                 episode_id=identity, context_id='', kind='episode_preparation_failure',
                 payload={'output_dir':os.path.abspath(episode_dir),
-                         'error':f'{type(error).__name__}: {error}',
+                         'error': redact_text(f'{type(error).__name__}: {error}'),
                          'executed_steps':0, 'native_failure_label_allowed':False},
             )
 
@@ -1678,7 +1678,7 @@ class Main:
                     error_file = os.path.join(episode_dir, 'error.txt')
                     with open(error_file, 'w') as f:
                         import traceback
-                        f.write(f"Error during episode preparation:\n{traceback.format_exc()}")
+                        f.write(f"Error during episode preparation:\n{redact_text(traceback.format_exc())}")
                     if self.config.get("fail_on_episode_error", False):
                         raise RuntimeError(
                             f"episode {episode + 1} preparation failed"
@@ -1702,11 +1702,11 @@ class Main:
                 import traceback
                 error_file = os.path.join(episode_dir, 'error.txt')
                 with open(error_file, 'w') as f:
-                    f.write(f"Error during episode execution:\n{traceback.format_exc()}")
+                    f.write(f"Error during episode execution:\n{redact_text(traceback.format_exc())}")
                 # Save a placeholder fail marker
                 fail_marker = os.path.join(episode_dir, f'episode_{episode+1}_fail_error.txt')
                 with open(fail_marker, 'w') as f:
-                    f.write(f"Episode failed due to execution error: {e}\n")
+                    f.write(redact_text(f"Episode failed due to execution error: {e}\n"))
                 if self.config.get("fail_on_episode_error", False):
                     raise RuntimeError(
                         f"episode {episode + 1} execution failed"
@@ -2275,10 +2275,6 @@ class Main:
 @hydra.main(version_base=None, config_path="configs", config_name="config")
 def main(cfg: DictConfig) -> None:
     """Run a CoPAVE rollout with the selected Hydra configuration."""
-    # Print resolved config
-    log.info(f"Working directory: {os.getcwd()}")
-    log.info(f"Output directory: {hydra.core.hydra_config.HydraConfig.get().runtime.output_dir}")
-
     env_backend = cfg.backend.backend
     log.info(f"Using environment: {env_backend}")
 

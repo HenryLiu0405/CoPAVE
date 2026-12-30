@@ -13,6 +13,9 @@ import os
 from pathlib import Path
 import time
 
+from mode_gate.redaction import redact_for_log
+from vlm_query.settings import reward_model
+
 from .config import cpu_environment
 from .experiment import task_order
 from .io import append_json, digest, read_json, safe_output, seed_all, write_json
@@ -72,7 +75,7 @@ def build_runtime_config(cfg, context, output):
         environment[key] = cfg[key]
     perception["gemini_grounding"] = {"enabled": False}
     perception["gemini"] = {}
-    perception["vlm_agent"]["model"] = cfg["reward_model"]
+    perception["vlm_agent"]["model"] = reward_model(cfg["reward_model"])
     perception["keypoint_detector"].update(device=cfg["device"], seed=context["seed"])
     policy = {"pretrained_path": cfg["checkpoint"], "tokenizer_path": cfg["tokenizer"],
               "num_inference_steps": cfg["inference_steps"], "action_chunk_horizon": cfg["execution_horizon"]}
@@ -121,7 +124,7 @@ def execute_episode(cfg, context, output):
 
     runtime = build_runtime_config(cfg, context, output)
     write_json(output / "context.json", context)
-    write_json(output / "config.json", runtime)
+    write_json(output / "config.json", redact_for_log(runtime))
     start = time.monotonic()
     progress = {"steps": 0, "chunks": 0, "interventions": 0}
     seed_all(context["seed"])
@@ -194,7 +197,8 @@ def execute_episode(cfg, context, output):
         try:
             app.adapter.close()
         finally:
-            app.vlm_agent.client.close()
+            if app.vlm_agent.client is not None:
+                app.vlm_agent.client.close()
 
 
 def main(argv=None):
@@ -220,6 +224,14 @@ def main(argv=None):
                           "scope": scope_identity(cfg)}, indent=2))
         return
 
+    if not cfg["cached_guidance_root"]:
+        try:
+            from dotenv import load_dotenv
+        except ImportError:
+            pass
+        else:
+            load_dotenv(PROJECT / ".env", override=False)
+        cfg["reward_model"] = reward_model(cfg["reward_model"], required=True)
     reference, paired = verified_reference(cfg, protocol, contexts, hash_assets=True)
     cpu_environment()
     os.environ.setdefault("MUJOCO_GL", "egl")
@@ -227,7 +239,7 @@ def main(argv=None):
     os.environ.pop("MUJOCO_EGL_DEVICE_ID", None)
     inputs = [cfg[k] for k in ("reference_run", "checkpoint", "tokenizer", "cached_guidance_root") if cfg[k]]
     output = safe_output(cfg["output_root"], args.run_name, inputs=inputs)
-    write_json(output / "config.json", cfg)
+    write_json(output / "config.json", redact_for_log(cfg))
     rows = []
     for index, context in enumerate(contexts, 1):
         row = execute_episode(cfg, context, output / f"episode_{index:03d}")

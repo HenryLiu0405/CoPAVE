@@ -59,6 +59,7 @@ from mode_gate.final_evaluation import (  # noqa: E402
 )
 from mode_gate.incidents import IncidentMemory  # noqa: E402
 from mode_gate.io_utils import sha256_file  # noqa: E402
+from mode_gate.redaction import redact_for_log, redact_text  # noqa: E402
 from mode_gate.job_runner import execute_job_spec  # noqa: E402
 from mode_gate.offline_replay import execute_replay_plan  # noqa: E402
 from mode_gate.preflight import run_preflight  # noqa: E402
@@ -848,7 +849,7 @@ def main(argv: list[str] | None = None) -> int:
             output_dir=args.output,
             seed=args.seed,
         )
-        print(shlex.join(command))
+        print(redact_text(shlex.join(command)))
         if args.run:
             subprocess.run(command, cwd=REPO_ROOT, check=True)
     elif args.command == "prepare-sources":
@@ -1000,7 +1001,6 @@ def main(argv: list[str] | None = None) -> int:
         planner = TicketCollectionPlanner(
             max_provider_calls=10000,
             call_ledger_path=DEFAULT_ROOT / "audit/incidents/fixed_budget_50/factual_gemini_provider_calls.jsonl",
-            thinking_level="ultra",
         )
         store = SlowLoopStore(args.root)
         teleop_supervisor = None
@@ -1332,7 +1332,7 @@ def _json_hash(value: object) -> str:
 
 
 def _print(value: object) -> None:
-    print(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, default=str))
+    print(json.dumps(redact_for_log(value), ensure_ascii=False, indent=2, sort_keys=True, default=str))
 
 
 if __name__ == "__main__":

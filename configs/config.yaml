@@ -97,13 +97,13 @@ mode_gate:
   max_rounds: 50
   seed: ${seed}
   verifier_workers: 4
-  planner_model: gpt-6-astra
+  planner_model: null  # Optional match against the private account profile
   planner_timeout_seconds: 1205.0
   planner_max_retries: 2
   planner_max_provider_calls: 10000
   planner_call_ledger: ./workspace/self_improve/fixed_budget_50/factual_planner_calls.jsonl
   planner_prompt_version: candidate-scorer-v4
-  planner_reasoning_effort: ultra
+  planner_reasoning_effort: null  # Inherit from the same profile
   verifier_model: candidate-binary-v3
   verifier_thinking_level: medium
   factual_provider_call_limit: 10000
@@ -183,6 +183,12 @@ mode_gate:
 # Hydra Settings
 # ============================================================
 hydra:
+  # Hydra normally writes unfiltered config and CLI overrides to .hydra/.
+  output_subdir: null
+  job_logging:
+    formatters:
+      simple:
+        class: mode_gate.redaction.RedactingFormatter
   run:
     dir: outputs/${experiment.name}/${now:%Y-%m-%d_%H-%M-%S}
   sweep:

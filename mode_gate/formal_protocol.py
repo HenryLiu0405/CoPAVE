@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 
 from .io_utils import AtomicJsonl, atomic_write_json
+from .redaction import redact_for_log
 
 REPO = Path(__file__).resolve().parents[1]
 REQUIRED_SOURCES = {'main.py', 'mode_gate/config.py', 'mode_gate/state_machine.py',
@@ -78,7 +79,7 @@ def prepare_requested_main_methods():
               'event_id':value['event_id'] + ':main-methods', 'pid':os.getpid(),
               'main_source_sha256':digest, 'methods':sorted(PLANNER_ROLE_METHODS),
               'model_constructor_called':False, 'live_simulator_modified':False}
-    AtomicJsonl(output / 'protocol_updates.jsonl').append(record)
+    AtomicJsonl(output / 'protocol_updates.jsonl').append(redact_for_log(record))
     return record
 
 
@@ -155,7 +156,7 @@ def apply_requested_warm_update(runner):
               'verifier_object_unchanged': True, 'old_labels_modified': False,
               'scheduled_task': False}
     output = root / 'formal_experiment'
-    AtomicJsonl(output / 'protocol_updates.jsonl').append(record)
-    atomic_write_json(Path(runner.output_dir) / 'config.json', OmegaConf.to_container(cfg, resolve=True))
+    AtomicJsonl(output / 'protocol_updates.jsonl').append(redact_for_log(record))
+    atomic_write_json(Path(runner.output_dir) / 'config.json', redact_for_log(OmegaConf.to_container(cfg, resolve=True)))
     request.rename(request.with_suffix('.applied.json'))
     return record

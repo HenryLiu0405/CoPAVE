@@ -21,6 +21,6 @@
   "num_steps_wait": 5,
   "observation_width": 128,
   "observation_height": 128,
-  "reward_model": "gpt-4o",
+  "reward_model": null,
   "cached_guidance_root": null
 }

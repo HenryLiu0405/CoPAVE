@@ -28,7 +28,7 @@ keypoint_detector:
 # ============================================================
 vlm_agent:
   base_url: null            # Optional endpoint override via AZURE_OPENAI_BASE_URL
-  model: gpt-4o
+  model: null               # Set COPAVE_REWARD_MODEL for online guidance
   api_key: null             # Reads OPENAI_API_KEY env var; set in .env
   temperature: 1.0
   max_completion_tokens: 2000
@@ -46,8 +46,8 @@ sam3:
 gemini_grounding:
   enabled: true
   api_key: null             # Unused: native Codex account task, no API credentials
-  model: gpt-6-astra
-  thinking_level: ultra
+  model: null               # Inherit the private planner profile
+  thinking_level: null
   max_provider_calls: ${mode_gate.factual_provider_call_limit}
   call_ledger_path: ${mode_gate.planner_call_ledger}
   
@@ -66,7 +66,7 @@ gemini_grounding:
 # ============================================================
 gemini:
   api_key: null             # Unused: native Codex account task, no API credentials
-  model: gpt-6-astra
-  thinking_level: ultra
+  model: null               # Inherit the private planner profile
+  thinking_level: null
   max_provider_calls: ${mode_gate.factual_provider_call_limit}
   call_ledger_path: ${mode_gate.planner_call_ledger}

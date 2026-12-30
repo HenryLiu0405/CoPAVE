@@ -25,6 +25,10 @@ import traceback
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+from mode_gate.redaction import planner_summary, redact_for_log, redact_text
+from vlm_query.settings import reward_model
+
+
 # Compatibility with a running pre-update formal driver: its existing checked
 # attempt-boundary hook reloads this module, but not Main's resident class.
 # A PID/hash-pinned explicit request is required; ordinary imports are no-ops.
@@ -97,10 +101,11 @@ def make_config(context, run_dir, root, gpu):
             f'mode_gate.slow_loop_root={root / "slow_loop"}',
             'mode_gate.planner_max_provider_calls=10000',
             f'mode_gate.planner_call_ledger={root / "audit/incidents/fixed_budget_50/factual_gemini_provider_calls.jsonl"}',
-            'mode_gate.verifier_thinking_level=medium', 'perception.gemini.thinking_level=ultra',
+            'mode_gate.verifier_thinking_level=medium',
         ])
         from mode_gate.campaign import apply_baseline_steering
         apply_baseline_steering(cfg)
+        cfg.perception.vlm_agent.model = reward_model(cfg.perception.vlm_agent.model)
         from mode_gate.campaign import configuration
         cfg.main.planner_steering_enabled = bool(
             configuration()['formal_execution'].get('planner_steering_enabled', True))
@@ -157,7 +162,7 @@ def run(args, *, warm_runner=None):
             'demonstration_trigger': 'EXPANSION_ONLY',
             'signature_reuse_enabled': True,
             'capability_labels': 'planner_revisioned_evidence',
-            'top_level_planner': load_planner_account_config(),
+            'top_level_planner': planner_summary(load_planner_account_config()),
             'gemini_api_enabled': False,
             'demo_acceptance_version': NATIVE_DEMO_ACCEPTANCE,
             'demo_success_authority': 'LIBERO-PRO native predicate during collection',
@@ -165,10 +170,11 @@ def run(args, *, warm_runner=None):
             'demo_replay_state_error_role': 'diagnostic_only',
             'mandatory_current_task_training_after_expansion': 'unless_planner_remedy_passes_current_policy_validation',
             'demonstration_recollection': False,
-            'formal_execution': configuration()['formal_execution'],
+            'formal_execution': redact_for_log(configuration()['formal_execution']),
             'merge_method': 'planner_uniform_language_vision_action',
             'perturbation_variants': ['use_environment', 'use_swap'],
-            'skill_collection_config': json.loads((REPO / 'configs/skill_collection.json').read_text()),
+            'skill_collection_config': redact_for_log(
+                json.loads((REPO / 'configs/skill_collection.json').read_text())),
         }
         atomic_write_json(plan_path, plan)
     ledger = AtomicJsonl(output / 'episodes.jsonl')
@@ -189,8 +195,11 @@ def run(args, *, warm_runner=None):
 
     def report(state, **fields):
         status.update(state=state, updated_at=now(), contexts_completed=len(completed), **fields)
-        atomic_write_json(output / 'status.json', status)
-        print(json.dumps(status), flush=True)
+        snapshot = redact_for_log(status)
+        # The supervisor follows current_output to inspect a failed attempt.
+        paths = {key: status[key] for key in ('plan_path', 'current_output') if key in status}
+        atomic_write_json(output / 'status.json', {**snapshot, **paths})
+        print(json.dumps(snapshot), flush=True)
 
     report('STARTING')
     runner = warm_runner
@@ -277,7 +286,7 @@ def run(args, *, warm_runner=None):
             run_dir = attempts_root / f'attempt_{attempt:03d}'
             run_dir.mkdir()
             cfg = make_config(context, run_dir, root, args.gpu_index)
-            atomic_write_json(run_dir / 'config.json', OmegaConf.to_container(cfg, resolve=True))
+            atomic_write_json(run_dir / 'config.json', redact_for_log(OmegaConf.to_container(cfg, resolve=True)))
             report('LOADING' if runner is None else 'SWITCHING_TASK', current_context=index + 1,
                    current_task=context['task_id'], runtime_suite=context['runtime_suite'],
                    init_state_id=context['init_state_id'], current_output=str(run_dir))
@@ -362,7 +371,7 @@ def run(args, *, warm_runner=None):
             except Exception as error:
                 if isinstance(error, InterruptedError) and pause_requested():
                     continue
-                traceback.print_exc()
+                print(redact_text(traceback.format_exc()), file=sys.stderr, end='')
                 report('ERROR_WARM' if runner is not None else 'STARTUP_ERROR',
                        error_type=type(error).__name__, error=str(error), model_resident=runner is not None)
                 if runner is None:

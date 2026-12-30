@@ -21,6 +21,7 @@ import time
 from typing import Any
 
 from .io_utils import AtomicJsonl, atomic_write_json
+from .redaction import redact_text
 from .slow_loop import SlowLoopStore, SlowLoopState, TERMINAL
 
 
@@ -325,7 +326,7 @@ class ExperimentSupervisor:
         identity = hashlib.sha256(key.encode()).hexdigest()
         state = self.retries.get(identity, {"attempts": 0, "last_at": 0})
         if classification != "RETRY_FROM_DURABLE_PROGRESS" or state["attempts"] >= self.config.max_consecutive_retries:
-            return {"state": "BLOCKED_WITH_DIAGNOSTIC", "key": key, "error": detail,
+            return {"state": "BLOCKED_WITH_DIAGNOSTIC", "key": key, "error": redact_text(detail),
                     "reason": classification, "attempts": state["attempts"]}
         delay = min(self.config.retry_max_seconds, self.config.retry_base_seconds * 2 ** min(10, state["attempts"]))
         if time.time() - state["last_at"] >= delay:
@@ -447,7 +448,7 @@ class ExperimentSupervisor:
                 try:
                     status = self.tick()
                 except Exception as exc:
-                    status = {"state": "BLOCKED_WITH_DIAGNOSTIC", "error": f"{type(exc).__name__}: {exc}"}
+                    status = {"state": "BLOCKED_WITH_DIAGNOSTIC", "error": redact_text(f"{type(exc).__name__}: {exc}")}
                 status.update(pid=os.getpid(), updated_at=time.time(), finite_experiment=True,
                               scheduled_task=False, config=asdict(self.config))
                 atomic_write_json(self.output / "supervisor_status.json", status)

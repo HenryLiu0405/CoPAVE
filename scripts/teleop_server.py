@@ -283,7 +283,6 @@ def main() -> int:
         planner_factory=lambda: TicketCollectionPlanner(
             max_provider_calls=10000,
             call_ledger_path=args.snapshot_root.parent / "audit/incidents/fixed_budget_50/factual_gemini_provider_calls.jsonl",
-            thinking_level="medium",
         ),
     )
     ui_context = {

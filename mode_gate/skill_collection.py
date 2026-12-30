@@ -18,6 +18,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 from .io_utils import AtomicJsonl, atomic_write_json
+from .redaction import redact_text
 from .semantic_planner import _ProviderCallBudget
 
 
@@ -343,7 +344,7 @@ class AutomaticCollection:
         self.session.initialize()
 
     def _failed(self, attempt: Path, error: Exception, final_scene: dict | None = None):
-        detail = {"error": str(error), "type": type(error).__name__,
+        detail = {"error": redact_text(str(error)), "type": type(error).__name__,
             "active_skill": self.active_skill, "attempt": str(attempt), "config": asdict(self.config)}
         if final_scene is not None:
             atomic_write_json(attempt / "final_scene.json", final_scene)
@@ -360,11 +361,11 @@ class AutomaticCollection:
                 # The physical failure and raw trace are already durable. Keep
                 # its streak; the next planning pass can recover images from
                 # the NPZ, or surface PLANNER_ERROR without losing this attempt.
-                detail["visual_export_error"] = f"{type(exc).__name__}: {exc}"
+                detail["visual_export_error"] = redact_text(f"{type(exc).__name__}: {exc}")
                 atomic_write_json(attempt / "visual_error.json", {"error": detail["visual_export_error"]})
         self.failures.append(detail)
         self.consecutive_failures += 1
-        self.last_error = str(error)
+        self.last_error = redact_text(str(error))
         self._reset()
         if self.consecutive_failures >= self.config.consecutive_failure_limit:
             self.state = "NEEDS_HUMAN"
@@ -450,7 +451,7 @@ class AutomaticCollection:
                 if initialization:
                     scene["initialization_provenance"] = json.loads(initialization)
             except Exception as exc:
-                self.state, self.last_error = "CONTROLLER_ERROR", f"{type(exc).__name__}: {exc}"
+                self.state, self.last_error = "CONTROLLER_ERROR", redact_text(f"{type(exc).__name__}: {exc}")
                 self._persist()
                 return
             atomic_write_json(attempt / "scene.json", scene)
@@ -477,7 +478,7 @@ class AutomaticCollection:
                 # Credential, network or plan errors are not physical control
                 # failures; do not manufacture a human fallback or success.
                 self.state = "PLANNER_ERROR"
-                self.last_error = f"{type(exc).__name__}: {exc}"
+                self.last_error = redact_text(f"{type(exc).__name__}: {exc}")
                 atomic_write_json(attempt / "planner_error.json", {"error": self.last_error})
                 self._persist()
                 return
@@ -507,8 +508,8 @@ class AutomaticCollection:
                 self._persist()
                 raise
             except Exception as exc:
-                save_failed_attempt(self.session.writer, attempt, detail={"error": str(exc), "type": type(exc).__name__})
-                self.state, self.last_error = "CONTROLLER_ERROR", f"{type(exc).__name__}: {exc}"
+                save_failed_attempt(self.session.writer, attempt, detail={"error": redact_text(str(exc)), "type": type(exc).__name__})
+                self.state, self.last_error = "CONTROLLER_ERROR", redact_text(f"{type(exc).__name__}: {exc}")
                 self._persist()
                 return
         self.state = "COMPLETE"

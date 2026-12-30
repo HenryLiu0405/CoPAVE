@@ -26,6 +26,7 @@ from .incidents import IncidentMemory
 from .io_utils import AtomicJsonl, atomic_write_json, sha256_file
 from .policy_evaluator import EvaluationContext, RawEpisodeResult, runtime_suite_name
 from .preflight import source_revision
+from .redaction import redact_for_log, redact_text
 from .registry import PolicyRegistry
 
 
@@ -198,7 +199,6 @@ class HydraAuditEpisodeExecutor:
             "mode_gate.baseline_kind=fixed_budget",
             "mode_gate.baseline_budget=10",
             "mode_gate.verifier_thinking_level=medium",
-            "perception.gemini.thinking_level=ultra",
             "mode_gate.planner_max_provider_calls=10000",
             "mode_gate.planner_call_ledger="
             + str(
@@ -224,7 +224,7 @@ class HydraAuditEpisodeExecutor:
             "code_revision": self.code_revision,
             "label_version": FIXED_BUDGET_50_CONTRACT.label_version,
             "label_config": label_contract_payload(FIXED_BUDGET_50_CONTRACT),
-            "command": command,
+            "command": redact_for_log(command),
         }
         atomic_write_json(run_dir / "attempt.json", attempt_record)
         environment = dict(os.environ)
@@ -250,7 +250,7 @@ class HydraAuditEpisodeExecutor:
             output = exc.stdout or ""
             if isinstance(output, bytes):
                 output = output.decode("utf-8", errors="replace")
-            (run_dir / "executor.log").write_text(output, encoding="utf-8")
+            (run_dir / "executor.log").write_text(redact_text(output), encoding="utf-8")
             atomic_write_json(
                 run_dir / "attempt.json",
                 {
@@ -260,7 +260,7 @@ class HydraAuditEpisodeExecutor:
                 },
             )
             raise RuntimeError(f"audit episode timed out; see {run_dir}") from exc
-        (run_dir / "executor.log").write_text(completed.stdout, encoding="utf-8")
+        (run_dir / "executor.log").write_text(redact_text(completed.stdout), encoding="utf-8")
         if completed.returncode:
             atomic_write_json(
                 run_dir / "attempt.json",
@@ -493,7 +493,7 @@ class AuditCollectionCoordinator:
                             "Audit context %s ended in RETRYABLE_ERROR; deferring it "
                             "until the remaining breadth-first contexts have run: %s",
                             item.episode_key,
-                            exc,
+                            redact_text(str(exc)),
                         )
                         continue
                     commit(completed_item, result)

@@ -3,6 +3,8 @@ import argparse
 import gc
 from pathlib import Path
 
+from mode_gate.redaction import redact_text
+
 from .config import cpu_environment, load_config
 from .io import read_json, write_json, safe_output, save_tensors, load_tensors, seed_all, to_cpu
 
@@ -126,7 +128,7 @@ def main():
             run(Pi05Runtime(cfg), cfg, protocol, source, output)
             write_json(output / "status.json", {"status": "complete", "validation_only": True})
         except Exception as exc:
-            write_json(output / "status.json", {"status": "failed", "error": str(exc), "validation_only": True})
+            write_json(output / "status.json", {"status": "failed", "error": redact_text(str(exc)), "validation_only": True})
             raise
 
 

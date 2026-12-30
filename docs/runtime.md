@@ -33,6 +33,14 @@ The [feedback records](../mode_gate/verifier_feedback.py) preserve policy identi
 - **Perception.** The [asset manifest](../configs/perception_assets.json) records the DINOv2 source and weight checks used by the experiment. The archived CALVIN and RDT paths have separate dependencies and do not contribute to the reported table.
 - **Learning.** Formal operation requires a reviewed verifier, an active policy registry, demonstration and replay banks, the baseline runtime files, and a separately configured planner queue. The planner reviews evidence and selects training data. It is distinct from the VLM that generates guidance code.
 
+## Model configuration and private data
+
+**Planner.** Set the model and reasoning effort in the private `configs/planner_account.json` profile. The [profile loader](../mode_gate/planner_account.py) requires `schema_version` set to `codex-top-level-planner-v1`, `auth_mode` set to `chatgpt`, an existing `planner_thread_id`, an absolute `queue_root`, positive `timeout_seconds`, and explicit `model` and `reasoning_effort` values. The semantic planner, visual recognition and ticket planner inherit the profile. Explicit model or effort settings in YAML must match it. No alternate provider is selected if a check fails.
+
+**Reward generator.** Set `COPAVE_REWARD_MODEL` to a compatible chat model or deployment name for online generation. An explicit `perception.vlm_agent.model` or baseline `reward_model` takes precedence. Supply `OPENAI_API_KEY` and any `AZURE_OPENAI_BASE_URL` override through the environment or the ignored `.env` file. Keep credentials out of YAML and command-line overrides. Offline planning and cached reward loading require no online model selection.
+
+**Logs.** CoPAVE filters credential fields, service URLs and private planner identifiers from diagnostic output and saved configuration copies. Hydra's automatic per-run configuration dump is disabled. Keep run directories private. Queue messages, review evidence, generated programs, camera inputs and paths used to resume an experiment can still contain private data. Check older files and third-party logs separately before sharing.
+
 ## Running trusted research code
 
 The rollout entry point can load credentials from `.env`. With guidance enabled, scene images and instructions may be sent to the configured model service and incur charges. The [guidance loader](../utils/guidance_utils.py) executes generated Python. Its validation checks do not isolate that code. Review generated functions and load only trusted checkpoints in an isolated simulation environment. The formal driver can start training workers and write checkpoints.

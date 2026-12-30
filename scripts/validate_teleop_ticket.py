@@ -23,6 +23,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from mode_gate.data_pipeline import NATIVE_REPLAY_ACCEPTANCE, validate_demo_replay  # noqa: E402
 from mode_gate.io_utils import atomic_write_json  # noqa: E402
+from mode_gate.redaction import redact_text  # noqa: E402
 from mode_gate.policy_evaluator import runtime_suite_name  # noqa: E402
 from mode_gate.tickets import ExpansionTicket  # noqa: E402
 from scripts.teleop_server import _manifest_task  # noqa: E402
@@ -143,7 +144,7 @@ def main() -> int:
                     handle.attrs["replay_status"] = "error"
                     handle.flush()
                 errors.append(
-                    {"demo": str(path), "error": f"{type(exc).__name__}: {exc}"}
+                    {"demo": str(path), "error": redact_text(f"{type(exc).__name__}: {exc}")}
                 )
             progress("VALIDATING")
     finally:

@@ -14,10 +14,10 @@ from typing import Any, Literal, Mapping, Sequence
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .io_utils import atomic_write_json
+from .planner_account import CodexPlannerClient, resolve_planner
 from .semantic_planner import _ProviderCallBudget, _run_with_timeout, _usage_to_dict
 
 
-TICKET_PLANNER_MODEL = "gpt-6-astra"
 TICKET_ID_VERSION = "operational-coverage-v1"
 DEFAULT_TARGET_DEMOS = 15
 
@@ -59,7 +59,7 @@ class TicketCollectionPlanner:
     def __init__(
         self,
         *,
-        model: str = TICKET_PLANNER_MODEL,
+        model: str | None = None,
         prompt_version: str = "ticket-collection-zh-v3",
         timeout_seconds: float = 1205.0,
         max_retries: int = 2,
@@ -67,25 +67,18 @@ class TicketCollectionPlanner:
         client: Any = None,
         max_provider_calls: int = 0,
         call_ledger_path: Path | None = None,
-        thinking_level: str = "ultra",
+        thinking_level: str | None = None,
     ) -> None:
-        if model != TICKET_PLANNER_MODEL:
-            raise ValueError(f"ticket planner requires {TICKET_PLANNER_MODEL}")
-        self.model = model
+        self.client, self.model, self.thinking_level = resolve_planner(client, model, thinking_level)
         self.prompt_version = prompt_version
         self.timeout_seconds = float(timeout_seconds)
         self.max_retries = int(max_retries)
-        if thinking_level != "ultra":
-            raise ValueError("account ticket planning requires ultra thinking")
-        self.thinking_level = thinking_level
+        if isinstance(self.client, CodexPlannerClient):
+            self.timeout_seconds = max(self.timeout_seconds, self.client.timeout_seconds + 5)
         self.call_budget = _ProviderCallBudget(
-            max_calls=max_provider_calls, ledger_path=call_ledger_path
+            max_calls=max_provider_calls, ledger_path=call_ledger_path,
+            auth_mode=getattr(self.client, "auth_mode", None),
         )
-        if client is None:
-            from .planner_account import CodexPlannerClient
-            client = CodexPlannerClient()
-            self.timeout_seconds = max(self.timeout_seconds, client.timeout_seconds + 5)
-        self.client = client
 
     def plan(
         self,
@@ -208,7 +201,7 @@ class TicketCollectionPlanner:
                                        images=images, purpose="multimodal_expansion_ticket")
         config = {"response_mime_type": "application/json",
                   "response_json_schema": schema.model_json_schema(),
-                  "reasoning_effort": "ultra"}
+                  "reasoning_effort": self.thinking_level}
         return self.client.models.generate_content(
             model=self.model,
             contents=[prompt],
@@ -438,7 +431,6 @@ __all__ = [
     "ExpansionTicket",
     "DEFAULT_TARGET_DEMOS",
     "TICKET_ID_VERSION",
-    "TICKET_PLANNER_MODEL",
     "TicketCollectionPlanner",
     "issue_ticket",
 ]

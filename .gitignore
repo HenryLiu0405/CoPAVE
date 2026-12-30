@@ -1,16 +1,48 @@
 # Credentials and private deployments
 .env
 .env.*
+.envrc
+credentials.json
+secrets.json
+service-account*.json
 *.pem
 *.key
 *.p12
-/configs/planner_account.json
+*.pfx
+*.p8
+.netrc
+/configs/*.local.*
+/configs/*_local.*
+/configs/local/
+/configs/private/
+/configs/credentials*.json
+/configs/*secrets*.*
+/configs/planner_account*.json*
 /configs/host/
 /deployment/
 /.codex/
 /.claude/
 
+# Internal notes, recovery records and handoff evidence
+/baseline/RECOVERY_*.md
+/docs/02_analysis/
+/docs/06_handoffs/
+/docs/copave.md
+
 # Experiment data, model assets and external repositories
+.hydra/
+/output/
+/formal_experiment/
+/initialization/
+codex_account_queue/
+planner_queue/
+planner_cache/
+/vlm_agent/
+prompt.txt
+output_raw.txt
+query_img.png
+error.txt
+episode_*_fail_error.txt
 /workspace/
 /outputs/
 /multirun/
@@ -35,6 +67,7 @@
 *.mp4
 *.jsonl
 *.log
+*.log.*
 
 # Development files
 .DS_Store

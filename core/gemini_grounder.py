@@ -14,6 +14,7 @@ from typing import List, Dict, Tuple, Optional
 from PIL import Image
 
 from utils.logging_utils import SteerLogger
+from mode_gate.planner_account import resolve_planner
 from mode_gate.semantic_planner import _ProviderCallBudget
 
 logger = SteerLogger("AccountVisualPlanner")
@@ -29,15 +30,16 @@ def _image_to_base64(rgb: np.ndarray) -> str:
     return base64.b64encode(buf.getvalue()).decode("utf-8")
 
 
-ROBOTICS_MODEL = "gpt-6-astra"
-
-
-def _make_client(config: dict):
-    injected = config.get("client")
-    if injected is not None:
-        return injected
-    from mode_gate.planner_account import CodexPlannerClient
-    return CodexPlannerClient()
+def _visual_planner(config: dict):
+    client, model, effort = resolve_planner(
+        config.get("client"), config.get("model"), config.get("thinking_level")
+    )
+    budget = _ProviderCallBudget(
+        max_calls=int(config.get("max_provider_calls", 0)),
+        ledger_path=config.get("call_ledger_path"),
+        auth_mode=getattr(client, "auth_mode", None),
+    )
+    return client, model, effort, budget
 
 
 def _interaction_json(
@@ -47,7 +49,7 @@ def _interaction_json(
     prompt: str,
     images: list[np.ndarray],
     schema: dict,
-    thinking_level: str = "medium",
+    thinking_level: str,
     provider_budget: _ProviderCallBudget | None = None,
     purpose: str = "gemini_visual",
 ) -> object:
@@ -94,7 +96,7 @@ def _interaction_json(
 
 
 class GeminiGrounder:
-    """Detect objects with Gemini Robotics through the Interactions API.
+    """Detect objects through the configured account planner.
 
     Bounding boxes use ``[y_min, x_min, y_max, x_max]`` normalized to 0-1000.
     Provider failures propagate so the controller can record a retryable abort;
@@ -103,18 +105,8 @@ class GeminiGrounder:
 
     def __init__(self, config: dict):
         self.config = config
-        self.model = config.get("model", ROBOTICS_MODEL)
-        self.thinking_level = str(config.get("thinking_level", "ultra" if self.model == ROBOTICS_MODEL else "medium"))
-        self.provider_budget = _ProviderCallBudget(
-            max_calls=int(config.get("max_provider_calls", 0)),
-            ledger_path=config.get("call_ledger_path"),
-        )
-        if self.model != ROBOTICS_MODEL and not (config.get("client") is not None and self.model == "gemini-robotics-er-2-preview"):
-            raise ValueError(
-                f"fixed_budget_10 GeminiGrounder requires {ROBOTICS_MODEL}"
-            )
-        self.client = _make_client(config)
-        logger.info(f"Visual grounder initialized with model: {self.model}")
+        self.client, self.model, self.thinking_level, self.provider_budget = _visual_planner(config)
+        logger.info("Visual grounder initialized with the configured planner")
 
     def reconfigure_provider_call_budget(
         self, *, max_provider_calls: int, call_ledger_path: str
@@ -124,6 +116,7 @@ class GeminiGrounder:
         self.provider_budget = _ProviderCallBudget(
             max_calls=int(max_provider_calls),
             ledger_path=call_ledger_path,
+            auth_mode=self.provider_budget.auth_mode,
         )
 
     def detect_objects(self, rgb: np.ndarray, object_names: List[str]) -> List[Dict]:
@@ -227,21 +220,11 @@ def create_gemini_grounder(config: dict) -> GeminiGrounder:
 
 
 class GeminiStageRecognizer:
-    """Identify task stage with Gemini Robotics via the Interactions API."""
+    """Identify task stage through the configured account planner."""
 
     def __init__(self, config: dict):
         self.config = config
-        self.model = config.get("model", ROBOTICS_MODEL)
-        self.thinking_level = str(config.get("thinking_level", "ultra" if self.model == ROBOTICS_MODEL else "medium"))
-        self.provider_budget = _ProviderCallBudget(
-            max_calls=int(config.get("max_provider_calls", 0)),
-            ledger_path=config.get("call_ledger_path"),
-        )
-        if self.model != ROBOTICS_MODEL and not (config.get("client") is not None and self.model == "gemini-robotics-er-2-preview"):
-            raise ValueError(
-                f"fixed_budget_10 GeminiStageRecognizer requires {ROBOTICS_MODEL}"
-            )
-        self.client = _make_client(config)
+        self.client, self.model, self.thinking_level, self.provider_budget = _visual_planner(config)
 
         template_path = config.get("stage_template_path")
         if template_path is None:
@@ -250,7 +233,7 @@ class GeminiStageRecognizer:
         with open(template_path, "r") as f:
             self.prompt_template = f.read()
 
-        logger.info(f"Stage recognizer initialized with model: {self.model}")
+        logger.info("Stage recognizer initialized with the configured planner")
 
     def reconfigure_provider_call_budget(
         self, *, max_provider_calls: int, call_ledger_path: str
@@ -260,6 +243,7 @@ class GeminiStageRecognizer:
         self.provider_budget = _ProviderCallBudget(
             max_calls=int(max_provider_calls),
             ledger_path=call_ledger_path,
+            auth_mode=self.provider_budget.auth_mode,
         )
 
     def identify_stage_and_guidance(

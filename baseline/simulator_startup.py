@@ -6,6 +6,8 @@ import signal
 import threading
 import time
 
+from mode_gate.redaction import redact_text
+
 from .io import write_json
 
 
@@ -22,10 +24,10 @@ def failure_details(exc):
         if id(error) in seen:
             continue
         seen.add(id(error))
-        chain.append({"error_type": type(error).__name__, "error": str(error)})
+        chain.append({"error_type": type(error).__name__, "error": redact_text(str(error))})
         timed_out |= isinstance(error, TimeoutError) and str(error).startswith("baseline LIBERO initialization exceeded ")
         pending.extend(e for e in (error.__context__, error.__cause__) if e is not None)
-    return {"error_type": type(exc).__name__, "error": str(exc), "error_chain": chain,
+    return {"error_type": type(exc).__name__, "error": redact_text(str(exc)), "error_chain": chain,
             "retryable_infrastructure_failure": "simulator_initialization_timeout" if timed_out else None}
 
 

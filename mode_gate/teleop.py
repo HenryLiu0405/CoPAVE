@@ -9,6 +9,7 @@ import numpy as np
 import torch
 
 from .data_pipeline import DemoFrame, DemoWriter
+from .redaction import redact_text
 
 
 KEY_ACTIONS: dict[str, np.ndarray] = {
@@ -160,7 +161,7 @@ class TeleopSession:
                 if self.on_save is not None:
                     next_writer = self.on_save(str(path))
             except Exception as exc:
-                self.last_error = f"{type(exc).__name__}: {exc}"
+                self.last_error = redact_text(f"{type(exc).__name__}: {exc}")
                 return self.status("save_validation_failed")
             if isinstance(next_writer, DemoWriter):
                 self.writer = next_writer
@@ -303,7 +304,7 @@ class TeleopSession:
                         "checklist_complete": [None] * len(self.ui_context.get("must_demonstrate_zh", [])),
                         "stale": True,
                     }
-                guidance["diagnostic"] = f"{type(exc).__name__}: {exc}"
+                guidance["diagnostic"] = redact_text(f"{type(exc).__name__}: {exc}")
                 guidance["task_success"] = None
                 self._last_guidance = dict(guidance)
         coverage_cell = str(self.writer.metadata["coverage_cell"])
@@ -532,7 +533,7 @@ def create_teleop_app(
                     # asyncio.to_thread corrupts subsequent camera buffers.
                     result = session.handle(str(payload.get("key", "")))
                 except Exception as exc:
-                    result = session.status(f"error: {type(exc).__name__}: {exc}")
+                    result = session.status(redact_text(f"error: {type(exc).__name__}: {exc}"))
                 await websocket.send_json(result)
         except WebSocketDisconnect:
             pass

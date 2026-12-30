@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import time
 
+from mode_gate.redaction import redact_text
+
 from .demonstration_inputs import CONTRACT, policy_image, policy_state, read_conversion, state_action_digest
 from .io import digest, read_json, write_json
 
@@ -283,7 +285,7 @@ def main():
                                  "seconds": time.monotonic() - started, "contract": CONTRACT})
     except Exception as exc:
         write_json(status_path, {"status": "FAILED", "tasks_completed": len(results), "tasks_planned": len(order),
-                                 "error": str(exc), "error_type": type(exc).__name__})
+                                 "error": redact_text(str(exc)), "error_type": type(exc).__name__})
         raise
 
 

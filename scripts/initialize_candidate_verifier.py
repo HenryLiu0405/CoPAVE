@@ -14,6 +14,8 @@ import traceback
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+from mode_gate.redaction import redact_for_log, redact_text
+
 
 def reload_main_in_place(runner, expected_sha256):
     """Opt-in, checked method reload at a paused boundary; never construct weights.
@@ -184,7 +186,8 @@ def plan_contexts(client, manifest, completed):
         token = hashlib.sha256(f'candidate-init-v2:{key}:{state}'.encode()).digest()
         rows.append({**task, 'context_id':token.hex(), 'init_state_id':state,
                      'env_seed':int.from_bytes(token[:4],'big'), 'policy_seed':int.from_bytes(token[4:12],'big') % (2**63-1)})
-    return {'contexts':rows,'reason':result['reason'],'planner_provenance':dict(response.planner_metadata)}
+    return redact_for_log({'contexts': rows, 'reason': result['reason'],
+                           'planner_provenance': dict(response.planner_metadata)})
 
 def run(args, *, warm_runner=None, inherited_lock=False):
     os.environ.update(PYOPENGL_PLATFORM='egl', MUJOCO_GL='egl', HF_HUB_OFFLINE='1',
@@ -214,6 +217,7 @@ def run(args, *, warm_runner=None, inherited_lock=False):
     def report(state, **fields):
         value={'state':state,'pid':os.getpid(),'updated_at':time.time(),'phase':'verifier_initialization',
                'gpu':args.gpu,'formal_started':False,**fields}
+        value = redact_for_log(value)
         atomic_write_json(output/'status.json',value)
         print(json.dumps(value,ensure_ascii=False),flush=True)
     settings = initialization_settings()
@@ -262,7 +266,7 @@ def run(args, *, warm_runner=None, inherited_lock=False):
             plan=json.loads(plan_path.read_text())
             contexts=[context for context in plan['contexts'] if context['task_key'] in allowed_task_keys]
             atomic_write_json(output/f'effective_plan_{round_index:03d}.json', {
-                **plan, 'contexts':contexts, 'task_keys':settings['task_keys'],
+                **redact_for_log(plan), 'contexts':contexts, 'task_keys':settings['task_keys'],
                 'original_plan':str(plan_path), 'user_scope_override':True})
             for context in contexts:
                 if (output/'stop.request').exists():
@@ -286,7 +290,7 @@ def run(args, *, warm_runner=None, inherited_lock=False):
                     cfg.main.use_vlm_stage_recognition=False
                     # Preserve a separate initialization ledger; never count these as formal outcomes.
                     run_dir.mkdir(parents=True,exist_ok=True)
-                    atomic_write_json(run_dir/'config.json',OmegaConf.to_container(cfg,resolve=True))
+                    atomic_write_json(run_dir/'config.json', redact_for_log(OmegaConf.to_container(cfg, resolve=True)))
                     report('LOADING_V44' if runner is None else 'SAMPLING_INITIALIZATION',
                            task=context['task_key'],init_state_id=context['init_state_id'],output=str(run_dir))
                     if runner is None:
@@ -337,14 +341,14 @@ def run(args, *, warm_runner=None, inherited_lock=False):
                     return
             round_index+=1
           except Exception as error:
-            traceback.print_exc()
+            print(redact_text(traceback.format_exc()), file=sys.stderr, end='')
             report('ERROR_WARM',error=f'{type(error).__name__}: {error}',model_resident=runner is not None,
                    resume_path=str(output/'resume.request'))
             if runner is not None and getattr(runner, 'mode_aware_runtime', None) is not None:
                 runner.mode_gate_incidents.record_fact(
                     episode_id=runner.mode_aware_runtime.episode_id, context_id='',
                     kind='initialization_infrastructure_abort', payload={
-                        'error':f'{type(error).__name__}: {error}',
+                        'error': redact_text(f'{type(error).__name__}: {error}'),
                         'native_failure_label_allowed':False,'formal_result':False})
             # Explicit finite worker recovery, not a scheduler. Retry the
             # interrupted context on its prescribed initial state, retaining

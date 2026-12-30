@@ -16,6 +16,14 @@ from .experiment_contract import (
 )
 
 
+def validate_planner_setting(name: str, value: str) -> None:
+    """Model and reasoning names are explicit identifiers chosen by the deployment."""
+    if (not isinstance(value, str) or not value or not value.isprintable()
+            or any(char.isspace() for char in value)
+            or value.lower() in {"auto", "default", "null"}):
+        raise ValueError(f"{name} requires an explicit planner setting")
+
+
 @dataclass(frozen=True)
 class ModeGateConfig:
     enabled: bool = False
@@ -43,7 +51,8 @@ class ModeGateConfig:
     max_rounds: int = 50
     seed: int = 0
     verifier_workers: int = 4
-    planner_model: str = "gpt-6-astra"
+    # Optional assertions against the private account profile, never provider defaults.
+    planner_model: str | None = None
     planner_timeout_seconds: float = 1205.0
     planner_max_retries: int = 2
     # Zero means unlimited for backward-compatible plans.  Formal replay jobs
@@ -54,8 +63,7 @@ class ModeGateConfig:
         "factual_planner_calls.jsonl"
     )
     planner_prompt_version: str = "candidate-scorer-v4"
-    # Legacy provider fields remain readable so old artifacts/configs migrate.
-    planner_reasoning_effort: str = "ultra"
+    planner_reasoning_effort: str | None = None
     verifier_model: str = "candidate-binary-v3"
     verifier_thinking_level: str = "medium"
     factual_provider_call_limit: int = 10_000
@@ -148,10 +156,10 @@ class ModeGateConfig:
             raise ValueError("mode_gate.max_rounds must be positive")
         if not 1 <= self.verifier_workers <= 4:
             raise ValueError("mode_gate.verifier_workers must be between 1 and 4")
-        if self.planner_model != "gpt-6-astra" or self.planner_reasoning_effort != "ultra":
-            raise ValueError(
-                "v2 mode scorer must use gpt-6-astra / ultra through the Codex account"
-            )
+        if self.planner_model is not None:
+            validate_planner_setting("planner_model", self.planner_model)
+        if self.planner_reasoning_effort is not None:
+            validate_planner_setting("planner_reasoning_effort", self.planner_reasoning_effort)
         if int(self.planner_max_provider_calls) < 0:
             raise ValueError("mode_gate.planner_max_provider_calls must be non-negative")
         if int(self.planner_max_provider_calls) > int(

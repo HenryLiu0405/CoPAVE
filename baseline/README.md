@@ -20,7 +20,7 @@ The release omits sealed evaluation and verifier splits. It checks the reduced f
 | [Fixed slow loop](configs/slow_loop_expansion.json) | Update after each task, merge with α = 0.8, and evaluate every task seen so far. |
 | [Continual VLA RL](configs/continual_vla_rl.json) | Separate experimental configuration. The six archived rows do not include this method. |
 
-**VLS versions differ.** The archived VLS comparison used external stage recognition and GPT-5.1 reward generation. The [included evaluator](vls.py) holds stage 1 fixed with the online planner disabled, and defaults to GPT-4o reward generation. It records `copave_fixed_stage_1` in the output. Report this variant separately from the archived 13/40. Cached guidance must match the episode context. Review generated reward code and the [runtime requirements](../docs/runtime.md) before running.
+**VLS versions differ.** The archived VLS comparison used external stage recognition and GPT-5.1 reward generation. The [included evaluator](vls.py) holds stage 1 fixed with the online planner disabled. Set `COPAVE_REWARD_MODEL` for online generation or specify `reward_model` in a private copy of the [VLS settings](configs/vls.json). It records `copave_fixed_stage_1` in the output. Report this variant separately from the archived 13/40. Cached guidance must match the episode context. Review generated reward code and the [runtime requirements](../docs/runtime.md) before running.
 
 ## Entry points and inputs
 

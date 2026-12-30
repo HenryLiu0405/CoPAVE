@@ -29,6 +29,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from mode_gate.redaction import redact_text
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -253,15 +255,15 @@ def _serve(args: argparse.Namespace) -> int:
                 "plan_path": str(plan_path),
                 "finished_at": _now(),
                 "error_type": type(exc).__name__,
-                "error": str(exc),
-                "traceback": traceback.format_exc(),
+                "error": redact_text(str(exc)),
+                "traceback": redact_text(traceback.format_exc()),
             }
             suffix = "failed"
             state = "idle_needs_request"
             detail = {
                 "last_request_id": request_id,
                 "error_type": type(exc).__name__,
-                "error": str(exc),
+                "error": redact_text(str(exc)),
             }
         response_path = queue_dir / f"response-{request_id}.{suffix}.json"
         _atomic_json(response_path, terminal)
